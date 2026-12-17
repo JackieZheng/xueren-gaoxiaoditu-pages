@@ -112,6 +112,7 @@
   .city-card .cc-close{position:absolute;top:8px;right:0;width:18px;height:18px;line-height:16px;
     text-align:center;border:none;background:#f3f4f6;color:#6b7280;border-radius:50%;font-size:13px;cursor:pointer;padding:0}
   .city-card .cc-stats{font-size:11px;color:#6b7280;background:#f9fafb;border-radius:6px;padding:6px 8px;margin-top:6px;line-height:1.6}
+  .tip .cp-name{color:#059669;font-weight:600}
 </style>
 <!-- 腾讯地图 GL JS 代理模式：无 key 参数，key 由后端持有 -->
 
@@ -153,6 +154,11 @@
       <option value="211">211 工程</option>
       <option value="双一流">双一流</option>
     </select>
+  </div>
+  <div class="row" style="margin-bottom:4px">
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+      <input type="checkbox" id="showCampus" style="width:auto;margin:0">显示分校区（105 所双一流 · 183 个校区）
+    </label>
   </div>
   <div class="legend">
     <span><i class="dot" style="background:#2563eb"></i>本科</span>
@@ -219,6 +225,7 @@
     b: new TMap.MarkerStyle({ width: 22, height: 22, anchor: { x: 11, y: 11 }, src: dotSvg('#2563eb', 0.55) }),
     s: new TMap.MarkerStyle({ width: 20, height: 20, anchor: { x: 10, y: 10 }, src: dotSvg('#f59e0b', 0.55) }),
     f: new TMap.MarkerStyle({ width: 32, height: 32, anchor: { x: 16, y: 16 }, src: dotSvg('#dc2626', 0.9) }),
+    c: new TMap.MarkerStyle({ width: 14, height: 14, anchor: { x: 7, y: 7 }, src: dotSvg('#10b981', 0.9) }),
     // 层次高亮：双一流及以上用更大更醒目的点
     t9: new TMap.MarkerStyle({ width: 30, height: 30, anchor: { x: 15, y: 15 }, src: dotSvg('#7c3aed', 0.95) }),
     t985: new TMap.MarkerStyle({ width: 28, height: 28, anchor: { x: 14, y: 14 }, src: dotSvg('#dc2626', 0.9) }),
@@ -249,6 +256,32 @@
     info = new TMap.InfoWindow({ map: map, position: new TMap.LatLng(u.lat, u.lng), offset: new TMap.Point(0, -14), content: html });
   }
 
+  // 分校区点：仅当开关开启且主校在当前筛选列表中时显示
+  var campusLayer = null;
+  var allCampuses = window.__UNI__.campuses || [];
+  function renderCampuses(visibleList) {
+    if (campusLayer) { campusLayer.destroy(); campusLayer = null; }
+    var on = document.getElementById('showCampus').checked;
+    if (!on) return;
+    var visibleNames = {};
+    visibleList.forEach(function (u) { visibleNames[u.name] = 1; });
+    var geos = [];
+    allCampuses.forEach(function (c, i) {
+      if (!visibleNames[c.school]) return;
+      if (c.lat == null || c.lng == null) return;
+      geos.push({ id: 'c' + i, position: new TMap.LatLng(c.lat, c.lng), styleId: 'c', properties: c });
+    });
+    if (!geos.length) return;
+    campusLayer = new TMap.MultiMarker({ map: map, styles: styles, geometries: geos });
+    campusLayer.on('click', function (e) {
+      var c = e.geometry.properties;
+      var html = '<div class="tip"><span class="cp-name">' + c.school + ' · ' + c.campus + '</span><br>' +
+        '<span class="m">校区地址：' + c.address + '</span></div>';
+      if (info) info.close();
+      info = new TMap.InfoWindow({ map: map, position: new TMap.LatLng(c.lat, c.lng), offset: new TMap.Point(0, -10), content: html });
+    });
+  }
+
   var markers = null;
   function rebuild() {
     var kw = document.getElementById('kw').value.trim();
@@ -269,6 +302,7 @@
     markers.on('click', function (e) { showInfo(e.geometry.properties); });
     markers.on('mouseover', function (e) { showInfo(e.geometry.properties); });
     markers.on('mouseout', function () { if (info) info.close(); });
+    renderCampuses(list);
     document.getElementById('shown').textContent = '当前显示 ' + list.length + ' 所';
     renderList(list, kw);
     return list;
@@ -326,6 +360,7 @@
   });
   document.getElementById('lv').addEventListener('change', function () { focusFirst(rebuild()); });
   document.getElementById('tier').addEventListener('change', function () { focusFirst(rebuild()); });
+  document.getElementById('showCampus').addEventListener('change', function () { rebuild(); });
 
   // 城市分布表：基于全部已定位院校（不受筛选影响），按城市统计各层次数量
   function buildDist() {
