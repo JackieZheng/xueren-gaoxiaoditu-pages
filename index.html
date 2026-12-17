@@ -25,7 +25,7 @@
 <style>
   html,body{margin:0;height:100%;font-family:"PingFang SC","Microsoft YaHei",sans-serif}
   #map{width:100%;height:100vh}
-  .panel{position:absolute;top:16px;left:16px;z-index:10;width:290px;
+  .panel{position:absolute;top:16px;left:16px;z-index:1100;width:290px;
     background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;
     box-shadow:0 2px 10px rgba(0,0,0,.08)}
   .panel h1{font-size:16px;margin:0 0 2px}
@@ -39,15 +39,13 @@
   .row input,.row select{width:100%;box-sizing:border-box;font-size:13px;padding:6px 8px;
     border:1px solid #d1d5db;border-radius:6px;outline:none}
   .row input:focus,.row select:focus{border-color:#2563eb}
+  /* 隐藏腾讯地图左下角比例尺与版权行 */
+  .tmap-scale-text,.logo-text{display:none!important}
   .legend{display:flex;gap:14px;font-size:12px;color:#4b5563;margin-top:4px}
   .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
-  .foot{position:absolute;right:16px;bottom:12px;z-index:10;font-size:11px;color:#6b7280;
-    background:#fff;border-radius:8px;padding:6px 10px;max-width:520px;line-height:1.6;text-align:right}
   .tip{font-size:13px;line-height:1.7;padding:2px 2px}
   .tip b{font-size:14px}
   .tip .m{color:#6b7280}
-  .bar{position:absolute;top:16px;right:16px;z-index:10;font-size:12px;color:#374151;
-    background:#fff;border-radius:8px;padding:6px 10px;border:1px solid #e5e7eb}
 </style>
 <!-- 腾讯地图 GL JS 代理模式：无 key 参数，key 由后端持有 -->
 
@@ -82,8 +80,6 @@
     <span id="shown"></span>
   </div>
 </div>
-<div class="bar">地图 © 腾讯地图（合规底图）</div>
-<div class="foot" id="foot"></div>
 
 <script src="data.js"></script>
 <script>
@@ -95,10 +91,20 @@
   document.getElementById('cMarked').textContent = meta.matched;
   document.getElementById('cCov').textContent = meta.coverage + '%';
   document.getElementById('src').textContent = '数据源：' + meta.source + '（' + meta.count + ' 所，' + meta.level + '）';
-  document.getElementById('foot').innerHTML =
-    '数据：' + meta.source + '，共 ' + meta.count + ' 所。<br>' +
-    '坐标：' + meta.note + '，坐标系 ' + meta.coordSys + '。' +
-    '未定位院校 ' + (meta.count - meta.matched) + ' 所（多为近年新设院校）将在后续补齐。';
+
+  // 隐藏腾讯地图左下角比例尺刻度与版权行（控件异步渲染，轮询隐藏）
+  var hideTry = 0;
+  var hideTimer = setInterval(function () {
+    hideTry++;
+    Array.prototype.forEach.call(document.querySelectorAll('.tmap-scale-text'), function (t) {
+      var box = t.parentElement && t.parentElement.parentElement;
+      if (box) box.style.display = 'none';
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.logo-text'), function (t) {
+      if (t.parentElement) t.parentElement.style.display = 'none';
+    });
+    if (hideTry >= 12) clearInterval(hideTimer);
+  }, 500);
 
   var map = new TMap.Map('map', {
     zoom: 4.3,
