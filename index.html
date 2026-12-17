@@ -12,13 +12,18 @@
 <meta property="og:url" content="https://ditu.admans.cn/">
 <meta property="og:site_name" content="中国高校地图">
 <meta property="og:locale" content="zh_CN">
-<meta property="og:image" content="https://ditu.admans.cn/assets/og_cover.png">
+<meta property="og:image" content="https://ditu.admans.cn/assets/og_cover_v2.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="中国高校地图 · 全国2952所高校分布">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="中国高校地图 · 教育部全国普通高等学校名单全量定位">
 <meta name="twitter:description" content="教育部官方全国普通高等学校名单2952所，在地图上全量定位，查看985/211/双一流分布，搜索校名与城市。">
-<meta name="twitter:image" content="https://ditu.admans.cn/assets/og_cover.png">
+<meta name="twitter:image" content="https://ditu.admans.cn/assets/og_cover_v2.jpg">
 <link rel="canonical" href="https://ditu.admans.cn/">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%232563eb'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="https://ditu.admans.cn/assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="https://ditu.admans.cn/assets/favicon-192.png">
+<link rel="apple-touch-icon" href="https://ditu.admans.cn/assets/apple-touch-icon.png">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"中国高校地图","url":"https://ditu.admans.cn/","description":"教育部官方全国普通高等学校名单2952所，在地图上全量定位，查看985/211/双一流分布，搜索校名与城市。","inLanguage":"zh-CN"}
 </script>
@@ -39,6 +44,27 @@
   .row input,.row select{width:100%;box-sizing:border-box;font-size:13px;padding:6px 8px;
     border:1px solid #d1d5db;border-radius:6px;outline:none}
   .row input:focus,.row select:focus{border-color:#2563eb}
+  /* 搜索框清空按钮 */
+  .kw-wrap{position:relative}
+  .kw-wrap input{padding-right:30px}
+  #kwClear{position:absolute;right:7px;top:50%;transform:translateY(-50%);
+    width:18px;height:18px;line-height:16px;text-align:center;border:none;
+    background:#e5e7eb;color:#6b7280;border-radius:50%;font-size:13px;cursor:pointer;
+    display:none;padding:0}
+  #kwClear:hover{background:#d1d5db;color:#111827}
+  /* 面板收起/展开 */
+  .panel{transition:transform .28s cubic-bezier(.4,0,.2,1),opacity .28s ease}
+  .panel.collapsed{transform:translateX(-110%);opacity:0;pointer-events:none}
+  .panel-close{position:absolute;top:10px;right:10px;width:22px;height:22px;line-height:20px;
+    text-align:center;border:none;background:#f3f4f6;color:#6b7280;border-radius:6px;
+    font-size:15px;cursor:pointer;padding:0}
+  .panel-close:hover{background:#e5e7eb;color:#111827}
+  .panel-open{position:absolute;top:16px;left:16px;z-index:1100;width:42px;height:42px;
+    background:#2563eb;color:#fff;border:none;border-radius:11px;box-shadow:0 2px 10px rgba(37,99,235,.3);
+    font-size:19px;line-height:42px;text-align:center;cursor:pointer;
+    opacity:0;transform:scale(.5) translateX(-10px);pointer-events:none;
+    transition:opacity .28s ease,transform .28s cubic-bezier(.4,0,.2,1)}
+  .panel-open.show{opacity:1;transform:scale(1) translateX(0);pointer-events:auto}
   /* 隐藏腾讯地图左下角比例尺与版权行 */
   .tmap-scale-text,.logo-text{display:none!important}
   .legend{display:flex;gap:14px;font-size:12px;color:#4b5563;margin-top:4px}
@@ -46,6 +72,17 @@
   .tip{font-size:13px;line-height:1.7;padding:2px 2px}
   .tip b{font-size:14px}
   .tip .m{color:#6b7280}
+  /* 搜索结果列表 */
+  .result-wrap{margin-top:10px;border-top:1px solid #eef0f3;padding-top:8px;display:none}
+  .result-wrap.show{display:block}
+  .result-head{font-size:11px;color:#6b7280;margin-bottom:6px}
+  #resultList{max-height:230px;overflow-y:auto;margin:0;padding:0;list-style:none}
+  #resultList li{padding:6px 8px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+  #resultList li:hover{background:#f3f6ff;border-color:#dbe6ff}
+  #resultList li .rn{font-size:13px;color:#111827}
+  #resultList li .rm{font-size:11px;color:#6b7280;margin-left:6px}
+  #resultList li.active{background:#e8f0ff;border-color:#93b4ff}
+  .result-empty{font-size:12px;color:#9ca3af;padding:6px 2px}
 </style>
 <!-- 腾讯地图 GL JS 代理模式：无 key 参数，key 由后端持有 -->
 
@@ -54,7 +91,8 @@
 <body>
 <div id="map"></div>
 
-<div class="panel">
+<div class="panel" id="panel">
+  <button class="panel-close" id="panelClose" type="button" title="收起搜索面板">×</button>
   <h1>中国高校地图</h1>
   <div class="sub" id="src"></div>
   <div class="stats">
@@ -64,7 +102,10 @@
   </div>
   <div class="row">
     <label>搜索校名</label>
-    <input id="kw" type="text" placeholder="如：北京大学 / 常州">
+    <div class="kw-wrap">
+      <input id="kw" type="text" placeholder="如：北京大学 / 常州">
+      <button id="kwClear" type="button" title="清空搜索" aria-label="清空搜索">×</button>
+    </div>
   </div>
   <div class="row">
     <label>办学层次</label>
@@ -79,7 +120,12 @@
     <span><i class="dot" style="background:#f59e0b"></i>专科</span>
     <span id="shown"></span>
   </div>
+  <div class="result-wrap" id="resultWrap">
+    <div class="result-head" id="resultHead">匹配结果</div>
+    <ul id="resultList"></ul>
+  </div>
 </div>
+<button class="panel-open" id="panelOpen" type="button" title="展开搜索面板" aria-label="展开搜索面板">☰</button>
 
 <script src="data.js"></script>
 <script>
@@ -151,23 +197,73 @@
     markers.on('mouseover', function (e) { showInfo(e.geometry.properties); });
     markers.on('mouseout', function () { if (info) info.close(); });
     document.getElementById('shown').textContent = '当前显示 ' + list.length + ' 所';
+    renderList(list, kw);
     return list;
   }
 
-  function focusFirst(list) {
-    if (list.length === 1) {
-      var u = list[0];
-      map.setCenter(new TMap.LatLng(u.lat, u.lng));
-      map.setZoom(13);
-      markers.setGeometries(list.map(function (x, i) {
-        return { id: 'g' + i, position: new TMap.LatLng(x.lat, x.lng), styleId: 'f', properties: x };
-      }));
-      showInfo(u);
-    }
+  // 渲染搜索结果列表（有搜索词时显示）
+  function renderList(list, kw) {
+    var wrap = document.getElementById('resultWrap');
+    var ul = document.getElementById('resultList');
+    var head = document.getElementById('resultHead');
+    if (!kw) { wrap.classList.remove('show'); ul.innerHTML = ''; return; }
+    wrap.classList.add('show');
+    head.textContent = '匹配结果（' + list.length + ' 所）· 点击定位';
+    if (!list.length) { ul.innerHTML = '<li class="result-empty">未找到匹配院校，试试其他关键词</li>'; return; }
+    // 列表过多时只渲染前 200 条，避免卡顿
+    var show = list.slice(0, 200);
+    ul.innerHTML = show.map(function (u, i) {
+      return '<li data-i="' + i + '"><span class="rn">' + u.name + '</span>' +
+        '<span class="rm">' + u.level + ' · ' + u.city + '</span></li>';
+    }).join('') + (list.length > show.length ? '<li class="result-empty">……仅显示前 200 条，请细化关键词</li>' : '');
+    Array.prototype.forEach.call(ul.querySelectorAll('li[data-i]'), function (li) {
+      li.addEventListener('click', function () {
+        var u = show[parseInt(li.getAttribute('data-i'), 10)];
+        focusUniversity(u);
+        Array.prototype.forEach.call(ul.querySelectorAll('li'), function (x) { x.classList.remove('active'); });
+        li.classList.add('active');
+      });
+    });
   }
 
-  document.getElementById('kw').addEventListener('input', function () { focusFirst(rebuild()); });
-  document.getElementById('lv').addEventListener('change', rebuild);
+  // 定位到单所院校：地图居中、红色高亮、弹信息窗
+  function focusUniversity(u) {
+    map.setCenter(new TMap.LatLng(u.lat, u.lng));
+    map.setZoom(14);
+    if (markers) {
+      markers.setGeometries([{ id: 'focus', position: new TMap.LatLng(u.lat, u.lng), styleId: 'f', properties: u }]);
+    }
+    showInfo(u);
+  }
+
+  function focusFirst(list) {
+    if (list.length === 1) { focusUniversity(list[0]); }
+  }
+
+  var kwInput = document.getElementById('kw');
+  var kwClear = document.getElementById('kwClear');
+  function syncClear() { kwClear.style.display = kwInput.value ? 'block' : 'none'; }
+  kwInput.addEventListener('input', function () { syncClear(); focusFirst(rebuild()); });
+  kwClear.addEventListener('click', function () {
+    kwInput.value = '';
+    syncClear();
+    rebuild();
+    kwInput.focus();
+  });
+  document.getElementById('lv').addEventListener('change', function () { focusFirst(rebuild()); });
+
+  // 面板收起/展开
+  var panel = document.getElementById('panel');
+  var panelClose = document.getElementById('panelClose');
+  var panelOpen = document.getElementById('panelOpen');
+  panelClose.addEventListener('click', function () {
+    panel.classList.add('collapsed');
+    panelOpen.classList.add('show');
+  });
+  panelOpen.addEventListener('click', function () {
+    panel.classList.remove('collapsed');
+    panelOpen.classList.remove('show');
+  });
 
   rebuild();
 })();
