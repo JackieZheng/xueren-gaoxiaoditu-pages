@@ -102,6 +102,16 @@
   #distList .dtiers{display:block;font-size:10px;color:#9ca3af;white-space:nowrap;margin-top:1px}
   #distList .dbar{height:6px;border-radius:3px;background:#2563eb;min-width:2px;flex-shrink:0}
   .dist-note{font-size:10px;color:#9ca3af;margin-top:6px;line-height:1.5}
+  /* 城市简介卡片 */
+  .city-card{margin-top:10px;border-top:1px solid #eef0f3;padding-top:9px;display:none;position:relative}
+  .city-card.show{display:block}
+  .city-card h3{font-size:14px;margin:0 0 5px;color:#111827;padding-right:20px}
+  .city-card .cc-prov{font-size:10px;color:#fff;background:#0891b2;border-radius:4px;padding:1px 6px;margin-left:5px;vertical-align:2px}
+  .city-card p{font-size:11px;color:#4b5563;line-height:1.65;margin:0 0 6px}
+  .city-card .cc-key{color:#2563eb;font-weight:600}
+  .city-card .cc-close{position:absolute;top:8px;right:0;width:18px;height:18px;line-height:16px;
+    text-align:center;border:none;background:#f3f4f6;color:#6b7280;border-radius:50%;font-size:13px;cursor:pointer;padding:0}
+  .city-card .cc-stats{font-size:11px;color:#6b7280;background:#f9fafb;border-radius:6px;padding:6px 8px;margin-top:6px;line-height:1.6}
 </style>
 <!-- 腾讯地图 GL JS 代理模式：无 key 参数，key 由后端持有 -->
 
@@ -156,8 +166,15 @@
   <div class="dist-wrap" id="distWrap">
     <div class="dist-head" id="distHead"><span>城市分布（985 / 211 / 双一流）</span><span class="arrow">▶</span></div>
     <div class="dist-body"><ul id="distList"></ul>
-      <div class="dist-note">点击城市查看该地院校；统计基于已定位院校。军校不在教育部普通高校名单中，未纳入层次标注。</div>
+      <div class="dist-note">点击城市查看该地院校与城市简介；统计基于已定位院校。军校不在教育部普通高校名单中，未纳入层次标注。</div>
     </div>
+  </div>
+  <div class="city-card" id="cityCard">
+    <button class="cc-close" id="cityCardClose" type="button" title="关闭城市简介">×</button>
+    <h3 id="ccName"></h3>
+    <p id="ccIntro"></p>
+    <p><span class="cc-key">产业布局：</span><span id="ccIndustry"></span></p>
+    <div class="cc-stats" id="ccStats"></div>
   </div>
 </div>
 <button class="panel-open" id="panelOpen" type="button" title="展开搜索面板" aria-label="展开搜索面板">☰</button>
@@ -342,13 +359,46 @@
     }).join('');
     Array.prototype.forEach.call(ul.querySelectorAll('li[data-city]'), function (li) {
       li.addEventListener('click', function () {
-        document.getElementById('kw').value = li.getAttribute('data-city').replace(/市$/, '');
+        var city = li.getAttribute('data-city');
+        document.getElementById('kw').value = city.replace(/市$/, '');
         syncClear();
         rebuild();
         document.getElementById('distWrap').classList.remove('open');
+        showCityCard(city);
       });
     });
   }
+
+  // 城市简介卡片：概况 + 产业布局 + 高校亮点（数据动态统计）
+  var cityNotes = window.__UNI__.cityNotes || {};
+  function showCityCard(city) {
+    var note = cityNotes[city];
+    var card = document.getElementById('cityCard');
+    if (!note) { card.classList.remove('show'); return; }
+    document.getElementById('ccName').innerHTML = city + '<span class="cc-prov">' + note.province + '</span>';
+    document.getElementById('ccIntro').textContent = note.intro;
+    document.getElementById('ccIndustry').textContent = note.industry;
+    // 高校亮点：从数据动态统计
+    var inCity = D.filter(function (u) { return u.city === city; });
+    var c9 = 0, e985 = 0, e211 = 0, syl = 0;
+    inCity.forEach(function (u) {
+      var t = u.tiers || [];
+      if (t.indexOf('C9') >= 0) c9++;
+      if (t.indexOf('985') >= 0) e985++;
+      if (t.indexOf('211') >= 0) e211++;
+      if (t.indexOf('双一流') >= 0) syl++;
+    });
+    var parts = ['本地高校 ' + inCity.length + ' 所'];
+    if (syl) parts.push('双一流 ' + syl + ' 所');
+    if (e985) parts.push('985 ' + e985 + ' 所');
+    if (e211) parts.push('211 ' + e211 + ' 所');
+    if (c9) parts.push('C9 ' + c9 + ' 所');
+    document.getElementById('ccStats').innerHTML = '<b>高校亮点</b><br>' + parts.join(' · ');
+    card.classList.add('show');
+  }
+  document.getElementById('cityCardClose').addEventListener('click', function () {
+    document.getElementById('cityCard').classList.remove('show');
+  });
   buildDist();
   document.getElementById('distHead').addEventListener('click', function () {
     document.getElementById('distWrap').classList.toggle('open');
