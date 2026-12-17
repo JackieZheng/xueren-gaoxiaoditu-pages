@@ -83,6 +83,25 @@
   #resultList li .rm{font-size:11px;color:#6b7280;margin-left:6px}
   #resultList li.active{background:#e8f0ff;border-color:#93b4ff}
   .result-empty{font-size:12px;color:#9ca3af;padding:6px 2px}
+  /* 层次筛选 + 分布表 */
+  .tier-badge{display:inline-block;font-size:10px;line-height:14px;padding:0 5px;margin-right:4px;
+    border-radius:4px;color:#fff;vertical-align:1px}
+  .tb-c9{background:#7c3aed}.tb-985{background:#dc2626}.tb-211{background:#2563eb}.tb-syl{background:#0891b2}
+  .dist-wrap{margin-top:10px;border-top:1px solid #eef0f3;padding-top:8px}
+  .dist-head{font-size:12px;color:#374151;cursor:pointer;user-select:none;display:flex;
+    align-items:center;justify-content:space-between;padding:2px 0}
+  .dist-head .arrow{font-size:10px;color:#9ca3af;transition:transform .25s ease}
+  .dist-wrap.open .dist-head .arrow{transform:rotate(90deg)}
+  .dist-body{max-height:260px;overflow-y:auto;margin-top:6px;display:none}
+  .dist-wrap.open .dist-body{display:block}
+  #distList{list-style:none;margin:0;padding:0}
+  #distList li{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:12px}
+  #distList li:hover{background:#f3f6ff}
+  #distList .dname{flex:1;color:#111827;min-width:0}
+  #distList .dnum{color:#6b7280;font-size:11px;white-space:nowrap}
+  #distList .dtiers{display:block;font-size:10px;color:#9ca3af;white-space:nowrap;margin-top:1px}
+  #distList .dbar{height:6px;border-radius:3px;background:#2563eb;min-width:2px;flex-shrink:0}
+  .dist-note{font-size:10px;color:#9ca3af;margin-top:6px;line-height:1.5}
 </style>
 <!-- 腾讯地图 GL JS 代理模式：无 key 参数，key 由后端持有 -->
 
@@ -115,6 +134,16 @@
       <option value="专科">仅专科</option>
     </select>
   </div>
+  <div class="row">
+    <label>院校层次</label>
+    <select id="tier">
+      <option value="all">全部院校</option>
+      <option value="C9">C9 联盟</option>
+      <option value="985">985 工程</option>
+      <option value="211">211 工程</option>
+      <option value="双一流">双一流</option>
+    </select>
+  </div>
   <div class="legend">
     <span><i class="dot" style="background:#2563eb"></i>本科</span>
     <span><i class="dot" style="background:#f59e0b"></i>专科</span>
@@ -123,6 +152,12 @@
   <div class="result-wrap" id="resultWrap">
     <div class="result-head" id="resultHead">匹配结果</div>
     <ul id="resultList"></ul>
+  </div>
+  <div class="dist-wrap" id="distWrap">
+    <div class="dist-head" id="distHead"><span>城市分布（985 / 211 / 双一流）</span><span class="arrow">▶</span></div>
+    <div class="dist-body"><ul id="distList"></ul>
+      <div class="dist-note">点击城市查看该地院校；统计基于已定位院校。军校不在教育部普通高校名单中，未纳入层次标注。</div>
+    </div>
   </div>
 </div>
 <button class="panel-open" id="panelOpen" type="button" title="展开搜索面板" aria-label="展开搜索面板">☰</button>
@@ -167,11 +202,30 @@
     b: new TMap.MarkerStyle({ width: 22, height: 22, anchor: { x: 11, y: 11 }, src: dotSvg('#2563eb', 0.55) }),
     s: new TMap.MarkerStyle({ width: 20, height: 20, anchor: { x: 10, y: 10 }, src: dotSvg('#f59e0b', 0.55) }),
     f: new TMap.MarkerStyle({ width: 32, height: 32, anchor: { x: 16, y: 16 }, src: dotSvg('#dc2626', 0.9) }),
+    // 层次高亮：双一流及以上用更大更醒目的点
+    t9: new TMap.MarkerStyle({ width: 30, height: 30, anchor: { x: 15, y: 15 }, src: dotSvg('#7c3aed', 0.95) }),
+    t985: new TMap.MarkerStyle({ width: 28, height: 28, anchor: { x: 14, y: 14 }, src: dotSvg('#dc2626', 0.9) }),
+    t211: new TMap.MarkerStyle({ width: 26, height: 26, anchor: { x: 13, y: 13 }, src: dotSvg('#2563eb', 0.85) }),
+    tsyl: new TMap.MarkerStyle({ width: 24, height: 24, anchor: { x: 12, y: 12 }, src: dotSvg('#0891b2', 0.8) }),
   };
+  function tierStyle(u) {
+    var t = u.tiers || [];
+    if (t.indexOf('C9') >= 0) return 't9';
+    if (t.indexOf('985') >= 0) return 't985';
+    if (t.indexOf('211') >= 0) return 't211';
+    if (t.indexOf('双一流') >= 0) return 'tsyl';
+    return u.level === '本科' ? 'b' : 's';
+  }
 
   var info = null;
   function showInfo(u) {
-    var html = '<div class="tip"><b>' + u.name + '</b><br>' +
+    var badge = '';
+    var t = u.tiers || [];
+    if (t.indexOf('C9') >= 0) badge += '<span class="tier-badge tb-c9">C9</span>';
+    if (t.indexOf('985') >= 0) badge += '<span class="tier-badge tb-985">985</span>';
+    if (t.indexOf('211') >= 0) badge += '<span class="tier-badge tb-211">211</span>';
+    if (t.indexOf('双一流') >= 0) badge += '<span class="tier-badge tb-syl">双一流</span>';
+    var html = '<div class="tip"><b>' + u.name + '</b> ' + badge + '<br>' +
       '<span class="m">' + u.level + ' · ' + u.city + '<br>' +
       '主管部门：' + u.dept + '<br>标识码：' + u.code + '</span></div>';
     if (info) { info.close(); }
@@ -182,14 +236,16 @@
   function rebuild() {
     var kw = document.getElementById('kw').value.trim();
     var lv = document.getElementById('lv').value;
+    var tier = document.getElementById('tier').value;
     var list = D.filter(function (u) {
       if (!u.hasCoord) return false;
       if (lv !== 'all' && u.level !== lv) return false;
+      if (tier !== 'all' && (u.tiers || []).indexOf(tier) < 0) return false;
       if (kw && u.name.indexOf(kw) < 0) return false;
       return true;
     });
     var geos = list.map(function (u, i) {
-      return { id: 'g' + i, position: new TMap.LatLng(u.lat, u.lng), styleId: u.level === '本科' ? 'b' : 's', properties: u };
+      return { id: 'g' + i, position: new TMap.LatLng(u.lat, u.lng), styleId: tierStyle(u), properties: u };
     });
     if (markers) { markers.destroy(); markers = null; }
     markers = new TMap.MultiMarker({ map: map, styles: styles, geometries: geos });
@@ -213,7 +269,8 @@
     // 列表过多时只渲染前 200 条，避免卡顿
     var show = list.slice(0, 200);
     ul.innerHTML = show.map(function (u, i) {
-      return '<li data-i="' + i + '"><span class="rn">' + u.name + '</span>' +
+      var tg = (u.tiers || []).map(function(t){ return '<span class="tier-badge tb-' + (t === 'C9' ? 'c9' : t === '985' ? '985' : t === '211' ? '211' : 'syl') + '">' + t + '</span>'; }).join('');
+      return '<li data-i="' + i + '"><span class="rn">' + tg + u.name + '</span>' +
         '<span class="rm">' + u.level + ' · ' + u.city + '</span></li>';
     }).join('') + (list.length > show.length ? '<li class="result-empty">……仅显示前 200 条，请细化关键词</li>' : '');
     Array.prototype.forEach.call(ul.querySelectorAll('li[data-i]'), function (li) {
@@ -251,6 +308,51 @@
     kwInput.focus();
   });
   document.getElementById('lv').addEventListener('change', function () { focusFirst(rebuild()); });
+  document.getElementById('tier').addEventListener('change', function () { focusFirst(rebuild()); });
+
+  // 城市分布表：基于全部已定位院校（不受筛选影响），按城市统计各层次数量
+  function buildDist() {
+    var byCity = {};
+    D.forEach(function (u) {
+      if (!u.hasCoord) return;
+      var c = u.city || '未知';
+      if (!byCity[c]) byCity[c] = { n: 0, c9: 0, e985: 0, e211: 0, syl: 0 };
+      var b = byCity[c]; b.n++;
+      var t = u.tiers || [];
+      if (t.indexOf('C9') >= 0) b.c9++;
+      if (t.indexOf('985') >= 0) b.e985++;
+      if (t.indexOf('211') >= 0) b.e211++;
+      if (t.indexOf('双一流') >= 0) b.syl++;
+    });
+    var rows = Object.keys(byCity).map(function (c) { return { c: c, b: byCity[c] }; });
+    // 先按双一流数量、再按总数排序
+    rows.sort(function (a, b) { return (b.b.syl - a.b.syl) || (b.b.n - a.b.n); });
+    var max = rows.length ? rows[0].b.n : 1;
+    var ul = document.getElementById('distList');
+    ul.innerHTML = rows.map(function (r, i) {
+      var w = Math.max(2, Math.round(46 * r.b.n / max));
+      var tiers = [];
+      if (r.b.c9) tiers.push('C9 ' + r.b.c9);
+      if (r.b.e985) tiers.push('985 ' + r.b.e985);
+      if (r.b.e211) tiers.push('211 ' + r.b.e211);
+      if (r.b.syl) tiers.push('双一流 ' + r.b.syl);
+      return '<li data-city="' + r.c.replace(/"/g, '&quot;') + '"><span class="dname">' + r.c +
+        (tiers.length ? '<span class="dtiers">' + tiers.join(' · ') + '</span>' : '') +
+        '</span><span class="dbar" style="width:' + w + 'px"></span><span class="dnum">' + r.b.n + '</span></li>';
+    }).join('');
+    Array.prototype.forEach.call(ul.querySelectorAll('li[data-city]'), function (li) {
+      li.addEventListener('click', function () {
+        document.getElementById('kw').value = li.getAttribute('data-city').replace(/市$/, '');
+        syncClear();
+        rebuild();
+        document.getElementById('distWrap').classList.remove('open');
+      });
+    });
+  }
+  buildDist();
+  document.getElementById('distHead').addEventListener('click', function () {
+    document.getElementById('distWrap').classList.toggle('open');
+  });
 
   // 面板收起/展开
   var panel = document.getElementById('panel');
