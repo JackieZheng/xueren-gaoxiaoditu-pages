@@ -44,6 +44,14 @@
   .row input,.row select{width:100%;box-sizing:border-box;font-size:13px;padding:6px 8px;
     border:1px solid #d1d5db;border-radius:6px;outline:none}
   .row input:focus,.row select:focus{border-color:#2563eb}
+  /* 搜索框清空按钮 */
+  .kw-wrap{position:relative}
+  .kw-wrap input{padding-right:30px}
+  #kwClear{position:absolute;right:7px;top:50%;transform:translateY(-50%);
+    width:18px;height:18px;line-height:16px;text-align:center;border:none;
+    background:#e5e7eb;color:#6b7280;border-radius:50%;font-size:13px;cursor:pointer;
+    display:none;padding:0}
+  #kwClear:hover{background:#d1d5db;color:#111827}
   /* 隐藏腾讯地图左下角比例尺与版权行 */
   .tmap-scale-text,.logo-text{display:none!important}
   .legend{display:flex;gap:14px;font-size:12px;color:#4b5563;margin-top:4px}
@@ -51,6 +59,17 @@
   .tip{font-size:13px;line-height:1.7;padding:2px 2px}
   .tip b{font-size:14px}
   .tip .m{color:#6b7280}
+  /* 搜索结果列表 */
+  .result-wrap{margin-top:10px;border-top:1px solid #eef0f3;padding-top:8px;display:none}
+  .result-wrap.show{display:block}
+  .result-head{font-size:11px;color:#6b7280;margin-bottom:6px}
+  #resultList{max-height:230px;overflow-y:auto;margin:0;padding:0;list-style:none}
+  #resultList li{padding:6px 8px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+  #resultList li:hover{background:#f3f6ff;border-color:#dbe6ff}
+  #resultList li .rn{font-size:13px;color:#111827}
+  #resultList li .rm{font-size:11px;color:#6b7280;margin-left:6px}
+  #resultList li.active{background:#e8f0ff;border-color:#93b4ff}
+  .result-empty{font-size:12px;color:#9ca3af;padding:6px 2px}
 </style>
 <!-- 腾讯地图 GL JS 代理模式：无 key 参数，key 由后端持有 -->
 
@@ -69,7 +88,10 @@
   </div>
   <div class="row">
     <label>搜索校名</label>
-    <input id="kw" type="text" placeholder="如：北京大学 / 常州">
+    <div class="kw-wrap">
+      <input id="kw" type="text" placeholder="如：北京大学 / 常州">
+      <button id="kwClear" type="button" title="清空搜索" aria-label="清空搜索">×</button>
+    </div>
   </div>
   <div class="row">
     <label>办学层次</label>
@@ -83,6 +105,10 @@
     <span><i class="dot" style="background:#2563eb"></i>本科</span>
     <span><i class="dot" style="background:#f59e0b"></i>专科</span>
     <span id="shown"></span>
+  </div>
+  <div class="result-wrap" id="resultWrap">
+    <div class="result-head" id="resultHead">匹配结果</div>
+    <ul id="resultList"></ul>
   </div>
 </div>
 
@@ -156,23 +182,60 @@
     markers.on('mouseover', function (e) { showInfo(e.geometry.properties); });
     markers.on('mouseout', function () { if (info) info.close(); });
     document.getElementById('shown').textContent = '当前显示 ' + list.length + ' 所';
+    renderList(list, kw);
     return list;
   }
 
-  function focusFirst(list) {
-    if (list.length === 1) {
-      var u = list[0];
-      map.setCenter(new TMap.LatLng(u.lat, u.lng));
-      map.setZoom(13);
-      markers.setGeometries(list.map(function (x, i) {
-        return { id: 'g' + i, position: new TMap.LatLng(x.lat, x.lng), styleId: 'f', properties: x };
-      }));
-      showInfo(u);
-    }
+  // 渲染搜索结果列表（有搜索词时显示）
+  function renderList(list, kw) {
+    var wrap = document.getElementById('resultWrap');
+    var ul = document.getElementById('resultList');
+    var head = document.getElementById('resultHead');
+    if (!kw) { wrap.classList.remove('show'); ul.innerHTML = ''; return; }
+    wrap.classList.add('show');
+    head.textContent = '匹配结果（' + list.length + ' 所）· 点击定位';
+    if (!list.length) { ul.innerHTML = '<li class="result-empty">未找到匹配院校，试试其他关键词</li>'; return; }
+    // 列表过多时只渲染前 200 条，避免卡顿
+    var show = list.slice(0, 200);
+    ul.innerHTML = show.map(function (u, i) {
+      return '<li data-i="' + i + '"><span class="rn">' + u.name + '</span>' +
+        '<span class="rm">' + u.level + ' · ' + u.city + '</span></li>';
+    }).join('') + (list.length > show.length ? '<li class="result-empty">……仅显示前 200 条，请细化关键词</li>' : '');
+    Array.prototype.forEach.call(ul.querySelectorAll('li[data-i]'), function (li) {
+      li.addEventListener('click', function () {
+        var u = show[parseInt(li.getAttribute('data-i'), 10)];
+        focusUniversity(u);
+        Array.prototype.forEach.call(ul.querySelectorAll('li'), function (x) { x.classList.remove('active'); });
+        li.classList.add('active');
+      });
+    });
   }
 
-  document.getElementById('kw').addEventListener('input', function () { focusFirst(rebuild()); });
-  document.getElementById('lv').addEventListener('change', rebuild);
+  // 定位到单所院校：地图居中、红色高亮、弹信息窗
+  function focusUniversity(u) {
+    map.setCenter(new TMap.LatLng(u.lat, u.lng));
+    map.setZoom(14);
+    if (markers) {
+      markers.setGeometries([{ id: 'focus', position: new TMap.LatLng(u.lat, u.lng), styleId: 'f', properties: u }]);
+    }
+    showInfo(u);
+  }
+
+  function focusFirst(list) {
+    if (list.length === 1) { focusUniversity(list[0]); }
+  }
+
+  var kwInput = document.getElementById('kw');
+  var kwClear = document.getElementById('kwClear');
+  function syncClear() { kwClear.style.display = kwInput.value ? 'block' : 'none'; }
+  kwInput.addEventListener('input', function () { syncClear(); focusFirst(rebuild()); });
+  kwClear.addEventListener('click', function () {
+    kwInput.value = '';
+    syncClear();
+    rebuild();
+    kwInput.focus();
+  });
+  document.getElementById('lv').addEventListener('change', function () { focusFirst(rebuild()); });
 
   rebuild();
 })();
