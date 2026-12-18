@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 教育部全国普通高等学校名单全量定位 Ver:1.0.3</title>
-<meta name="description" content="基于教育部官方全国普通高等学校名单（本科1412所+专科1540所，共2952所），在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。">
+<title>中国高校地图 · 教育部全国普通高等学校名单全量定位 Ver:1.0.4</title>
+<meta name="description" content="基于教育部官方全国普通高等学校名单（本科1412所+专科1540所，共2952所），并补录国防科技大学、海军军医大学、空军军医大学、陆军军医大学4所军队院校，在地图上定位每一所高校（共2956所），支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校">
 <meta property="og:title" content="中国高校地图 · 教育部全国普通高等学校名单全量定位">
-<meta property="og:description" content="教育部官方全国普通高等学校名单2952所，在地图上全量定位，查看985/211/双一流分布，搜索校名与城市，助力高考志愿填报。">
+<meta property="og:description" content="教育部官方全国普通高等学校名单2952所＋4所军队院校，共2956所在图上全量定位，查看985/211/双一流分布，搜索校名与城市，助力高考志愿填报。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ditu.admans.cn/">
 <meta property="og:site_name" content="中国高校地图">
@@ -15,23 +15,29 @@
 <meta property="og:image" content="https://ditu.admans.cn/assets/og_cover_v2.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="中国高校地图 · 全国2952所高校分布">
+<meta property="og:image:alt" content="中国高校地图 · 全国2956所高校分布">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="中国高校地图 · 教育部全国普通高等学校名单全量定位">
-<meta name="twitter:description" content="教育部官方全国普通高等学校名单2952所，在地图上全量定位，查看985/211/双一流分布，搜索校名与城市。">
+<meta name="twitter:description" content="教育部官方全国普通高等学校名单2952所＋4所军队院校，共2956所在图上全量定位，查看985/211/双一流分布，搜索校名与城市。">
 <meta name="twitter:image" content="https://ditu.admans.cn/assets/og_cover_v2.jpg">
 <link rel="canonical" href="https://ditu.admans.cn/">
 <link rel="icon" type="image/png" sizes="32x32" href="https://ditu.admans.cn/assets/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://ditu.admans.cn/assets/favicon-192.png">
 <link rel="apple-touch-icon" href="https://ditu.admans.cn/assets/apple-touch-icon.png">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebSite","name":"中国高校地图","url":"https://ditu.admans.cn/","description":"教育部官方全国普通高等学校名单2952所，在地图上全量定位，查看985/211/双一流分布，搜索校名与城市。","inLanguage":"zh-CN"}
+{"@context":"https://schema.org","@type":"WebSite","name":"中国高校地图","url":"https://ditu.admans.cn/","description":"教育部官方全国普通高等学校名单2952所＋军队院校补录4所，共2956所在图上全量定位，查看985/211/双一流分布，搜索校名与城市。","inLanguage":"zh-CN"}
 </script>
 <style>
   /* 全屏地图应用：禁止页面滚动，地图绝对定位铺满视口，避免搜索/缩放后右侧与下方露出空白 */
   html,body{margin:0;height:100%;font-family:"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+  /* contain:paint 让 body 成为绘制包含块：地图 canvas 内部偏移或收起面板的 transform
+     都不会再把 document.scrollWidth 撑大，从根上避免 iframe 预览里出现右侧/下方空白 */
+  body{contain:paint}
   #map{position:absolute;top:0;left:0;right:0;bottom:0;width:100%;height:100%}
-  .panel{position:absolute;top:16px;left:16px;z-index:1100;width:290px;
+  /* 搜索面板：box-sizing:border-box 让 width:290 即含内边距/边框（避免实际 324px 撑宽布局）；
+     max-height + overflow-y 让结果列表把面板撑高时不超过视口，内部滚动，不再越出下缘 */
+  .panel{position:absolute;top:16px;left:16px;z-index:1100;width:290px;box-sizing:border-box;
+    max-height:calc(100vh - 32px);overflow-y:auto;
     background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;
     box-shadow:0 2px 10px rgba(0,0,0,.08)}
   .panel h1{font-size:16px;margin:0 0 2px}
@@ -66,9 +72,10 @@
     background:#e5e7eb;color:#6b7280;border-radius:50%;font-size:13px;cursor:pointer;
     display:none;padding:0}
   #kwClear:hover{background:#d1d5db;color:#111827}
-  /* 面板收起/展开 */
+  /* 面板收起/展开：收起用原地缩放淡出，不用 translateX 推出屏幕外——
+     推出屏幕外的 transform 会撑大 document.scrollWidth，在预览 iframe 里露出右侧空白 */
   .panel{transition:transform .28s cubic-bezier(.4,0,.2,1),opacity .28s ease}
-  .panel.collapsed{transform:translateX(-110%);opacity:0;pointer-events:none}
+  .panel.collapsed{transform:scale(.97);opacity:0;visibility:hidden;pointer-events:none}
   .panel-close{position:absolute;top:10px;right:10px;width:22px;height:22px;line-height:20px;
     text-align:center;border:none;background:#f3f4f6;color:#6b7280;border-radius:6px;
     font-size:15px;cursor:pointer;padding:0}
@@ -108,11 +115,14 @@
     border-top:none;font-size:11px;color:#374151;text-align:center;
     padding:6px 12px;line-height:1.5;text-shadow:0 1px 2px rgba(255,255,255,.85)}
   /* 右侧城市分布面板：顶部位置与搜索面板一致（top:16px） */
-  .dist-panel{position:absolute;right:16px;top:16px;z-index:1100;width:290px;
+  /* 城市分布面板：border-box 防 324px 撑宽；max-height + overflow-y 防城市简介卡把面板撑出下缘 */
+  .dist-panel{position:absolute;right:16px;top:16px;z-index:1100;width:290px;box-sizing:border-box;
+    max-height:calc(100vh - 32px);overflow-y:auto;
     background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px 16px;
     box-shadow:0 2px 10px rgba(0,0,0,.08);
     transition:transform .28s cubic-bezier(.4,0,.2,1),opacity .28s ease}
-  .dist-panel.collapsed{transform:translateX(120%);opacity:0;pointer-events:none}
+  /* 同上：收起用原地缩放淡出，避免 translateX(120%) 把面板推到视口外撑大 scrollWidth */
+  .dist-panel.collapsed{transform:scale(.97);opacity:0;visibility:hidden;pointer-events:none}
   .dist-panel-close{position:absolute;top:10px;right:10px;width:22px;height:22px;line-height:20px;
     text-align:center;border:none;background:#f3f4f6;color:#6b7280;border-radius:6px;
     font-size:15px;cursor:pointer;padding:0}
@@ -219,7 +229,7 @@
   <div class="row">
     <label>搜索校名</label>
     <div class="kw-wrap">
-      <input id="kw" type="text" placeholder="如：北京大学 / 常州">
+      <input id="kw" type="text" placeholder="如：北京大学 / 华电（缩写模糊）">
       <button id="kwClear" type="button" title="清空搜索" aria-label="清空搜索">×</button>
     </div>
   </div>
@@ -269,7 +279,7 @@
   <button class="dist-panel-close" id="distClose" type="button" title="关闭城市分布">×</button>
   <div class="dist-title">城市分布（985 / 211 / 双一流）</div>
   <div class="dist-body"><ul id="distList"></ul>
-    <div class="dist-note">点击城市查看该地院校与城市简介；统计基于已定位院校。军校不在教育部普通高校名单中，未纳入层次标注。</div>
+    <div class="dist-note">点击城市查看该地院校与城市简介；统计基于已定位院校。已补录4所军队院校（国防科技大学/海军军医大学/空军军医大学/陆军军医大学）。</div>
   </div>
   <div class="city-card" id="cityCard">
     <button class="cc-close" id="cityCardClose" type="button" title="关闭城市简介">×</button>
@@ -527,7 +537,7 @@ function initApp() {
   var labelLayer = null;
   // 全部院校都参与标签渲染：重叠与否交给官方 collisionOptions.sameSource 按 rank 避让，
   // 非层次院校（普通本科/专科）在无重叠时也会正常显示标签（用户反馈：只显示 C9/985/211/双一流 是 CAP 过滤所致）。
-  // LABEL_CAP 仅作极端保护：单视图 >3000 所时按层次优先保留（当前全量 2952 所不会触发）。
+  // LABEL_CAP 仅作极端保护：单视图 >3000 所时按层次优先保留（当前全量 2956 所不会触发）。
   var LABEL_CAP = 3000;
 
   function tierColor(u) {
@@ -589,19 +599,48 @@ function initApp() {
         id: 'lab' + i, styleId: color,
         position: new TMap.LatLng(u.lat, u.lng),
         content: u.name + ' ' + tierLabelText(u), // 官方 LabelStyle 仅接受纯文本
-        rank: tierRank(u) // 碰撞避让优先级：层次越高 rank 越大，重叠时保留高优先标签
+        rank: tierRank(u), // 碰撞避让优先级：层次越高 rank 越大，重叠时保留高优先标签
+        properties: u       // 挂上该校数据，供标签自身悬停/点击回写信息（避免穿透到下方其它标注点）
       });
     }
     if (!geos.length) return;
     try {
       labelLayer = new TMap.MultiLabel({
         map: map,
-        disableInteractive: true,   // 标签不拦截点击/拖拽，事件穿透到标记点与地图
+        disableInteractive: false, // 标签参与交互：悬停/点击标签显示该校信息（原为 true，事件会穿透到下方其它标注点，弹出别的学校）
+        isStopPropagation: false,  // 事件继续冒泡，不阻断地图拖拽与点击
         collisionOptions: { sameSource: true, crossSource: false }, // 同图层标签碰撞避让，按 rank 优先级
         styles: styles,
         geometries: geos
       });
+      // 标签悬停：显示标签所属院校信息，与下方标注点一致（无标签命中时关闭弹框）
+      labelLayer.on('hover', function (e) {
+        var g = e && e.geometry;
+        if (g && g.properties) showInfo(g.properties);
+        else if (info) info.close();
+      });
+      // 移动端点击标签：同悬停逻辑，弹出该校信息
+      labelLayer.on('click', function (e) {
+        var g = e && e.geometry;
+        if (g && g.properties) showInfo(g.properties);
+      });
     } catch (e) { labelLayer = null; } // 标签失败不影响地图与搜索功能
+  }
+
+  // 智能关键词匹配：把输入转为「有序子序列」正则，如"华电"→/华.*电/，使"华电"能命中"华北电力大学"。
+  // 连续英文/数字保持整体（985、CPU 按字面匹配）；汉字/符号逐字有序；空白忽略。
+  function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function kwReg(kw) {
+    var toks = [], run = '';
+    for (var i = 0; i < kw.length; i++) {
+      var ch = kw[i];
+      if (/\s/.test(ch)) continue;
+      if (/[A-Za-z0-9]/.test(ch)) { run += ch; continue; }
+      if (run) { toks.push(escRe(run)); run = ''; }
+      toks.push(escRe(ch));
+    }
+    if (run) toks.push(escRe(run));
+    return new RegExp(toks.join('.*'));
   }
 
   var markers = null;
@@ -610,7 +649,8 @@ function initApp() {
     var kw = document.getElementById('kw').value.trim();
     var lv = document.getElementById('lv').value;
     var tier = document.getElementById('tier').value;
-    var list = D.filter(function (u) {
+    // 先按层次/办学性质过滤出基础集（不含关键词）
+    var base = D.filter(function (u) {
       if (!u.hasCoord) return false;
       if (lv !== 'all' && u.level !== lv) return false;
       if (tier !== 'all') {
@@ -618,14 +658,20 @@ function initApp() {
           if (u.nature !== tier) return false;
         } else if ((u.tiers || []).indexOf(tier) < 0) return false;
       }
-      if (kw) {
-        // 城市/地区关键字按城市字段检索；其余按校名检索
-        if (REGION_RE.test(kw)) {
-          if (u.city.indexOf(kw) < 0) return false;
-        } else if (u.name.indexOf(kw) < 0) return false;
-      }
       return true;
     });
+    var list;
+    if (!kw) {
+      list = base;
+    } else if (REGION_RE.test(kw)) {
+      // 城市/地区关键字按城市字段检索（保持原行为）
+      list = base.filter(function (u) { return u.city.indexOf(kw) >= 0; });
+    } else {
+      // 校名检索：统一「有序子序列」模糊匹配（华电→华北电力大学；北京→含「北…京」院校）。
+      // 有序子序列已覆盖精确子串（子串=相邻命中），故不做两段并存，降低复杂度。
+      var re = kwReg(kw);
+      list = base.filter(function (u) { return re.test(u.name); });
+    }
     var geos = list.map(function (u, i) {
       return { id: 'g' + i, position: new TMap.LatLng(u.lat, u.lng), styleId: tierStyle(u), properties: u };
     });
@@ -799,6 +845,18 @@ function initApp() {
         if (d !== except) d.classList.remove('open');
       });
     }
+    // 菜单以 position:fixed 定位到 select 正下方，逃出 .panel 的 overflow 裁剪：
+    // .panel 为防止越出视口加了 max-height+overflow-y:auto，会把绝对定位的下拉当滚动内容裁掉并露出滚动条，
+    // fixed 脱离滚动容器，下拉完整悬浮在面板之上（仍保留为 .dd 的 DOM 子节点，点击项/外点关闭逻辑不受影响）。
+    function placeMenu() {
+      var r = sel.getBoundingClientRect();
+      menu.style.position = 'fixed';
+      menu.style.top = (r.bottom + 4) + 'px';
+      menu.style.left = r.left + 'px';
+      menu.style.width = r.width + 'px';
+      menu.style.right = 'auto';
+      menu.style.zIndex = '2147483000';
+    }
     buildItems();
     // 阻止浏览器原生下拉弹出（mousedown 是打开原生下拉的时机）
     sel.addEventListener('mousedown', function (e) { e.preventDefault(); });
@@ -806,8 +864,13 @@ function initApp() {
     sel.addEventListener('click', function (e) {
       e.stopPropagation();
       closeAll(wrap);
+      var opening = !wrap.classList.contains('open');
       wrap.classList.toggle('open');
+      if (opening) placeMenu();
     });
+    // 面板滚动时关闭下拉，避免 fixed 菜单位置与触发器错位（触发器随面板滚动而 fixed 菜单不动）
+    var panelEl = document.getElementById('panel');
+    if (panelEl) panelEl.addEventListener('scroll', function () { closeAll(null); });
     // 点击菜单项：回写 select 值 + 高亮 + 关闭 + 触发 change（联动 rebuild）
     menu.addEventListener('click', function (e) {
       var opt = e.target;
