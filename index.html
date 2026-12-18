@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 教育部全国普通高等学校名单全量定位 Ver:1.0.2</title>
+<title>中国高校地图 · 教育部全国普通高等学校名单全量定位 Ver:1.0.3</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单（本科1412所+专科1540所，共2952所），在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校">
 <meta property="og:title" content="中国高校地图 · 教育部全国普通高等学校名单全量定位">
@@ -45,6 +45,19 @@
   .row input,.row select{width:100%;box-sizing:border-box;font-size:13px;padding:6px 8px;
     border:1px solid #d1d5db;border-radius:6px;outline:none}
   .row input:focus,.row select:focus{border-color:#2563eb}
+  /* 自定义下拉菜单：原生 select 弹出层由系统渲染，无法加圆角与完整边框（右侧边框会缺失），
+     故以 select 作触发器 + 自定义 .dd-menu，样式对齐搜索面板（白底/浅灰边框/圆角/阴影） */
+  .dd{position:relative}
+  .dd select{appearance:none;-webkit-appearance:none;-moz-appearance:none;cursor:pointer;
+    padding-right:28px;background-repeat:no-repeat;background-position:right 9px center;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E")}
+  .dd-menu{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:1500;display:none;
+    background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:4px;
+    box-shadow:0 4px 16px rgba(0,0,0,.14);max-height:280px;overflow:auto}
+  .dd.open .dd-menu{display:block}
+  .dd-opt{font-size:13px;color:#111827;padding:7px 9px;border-radius:7px;cursor:pointer;line-height:1.3}
+  .dd-opt:hover{background:#f3f6ff}
+  .dd-opt.sel{background:#2563eb;color:#fff}
   /* 搜索框清空按钮 */
   .kw-wrap{position:relative}
   .kw-wrap input{padding-right:30px}
@@ -142,12 +155,56 @@
     text-align:center;border:none;background:#f3f4f6;color:#6b7280;border-radius:50%;font-size:13px;cursor:pointer;padding:0}
   .city-card .cc-stats{font-size:11px;color:#6b7280;background:#f9fafb;border-radius:6px;padding:6px 8px;margin-top:6px;line-height:1.6}
   .tip .cp-name{color:#059669;font-weight:600}
+  /* 名字标签开关按钮：位于右侧院校按钮（top:16px）正下方（top:70px），z-index 1050 同按钮层 */
+  .label-toggle{position:absolute;right:16px;top:70px;z-index:1050;width:42px;height:42px;
+    background:#4b5563;color:#fff;border:none;border-radius:11px;
+    box-shadow:0 2px 10px rgba(0,0,0,.2);font-size:19px;line-height:42px;text-align:center;
+    cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:background .2s ease,opacity .2s ease}
+  .label-toggle.on{background:#2563eb}
+  .label-toggle.off{opacity:.55;background:#6b7280}
+  .label-toggle:hover{filter:brightness(1.08)}
+  /* 悬停气泡提示（替代原生 title）：data-tip 属性 + 深色气泡 + 指向按钮的箭头
+     ⚠️ 不要给 [data-tip] 加 position:relative —— 三个按钮已是 position:absolute，
+        覆盖它会把它掉回文档流挤到左上角；绝对定位伪元素相对按钮本身定位即可。 */
+  [data-tip]::after{content:attr(data-tip);position:absolute;top:50%;z-index:1300;
+    background:#111827;color:#fff;font-size:12px;line-height:1;white-space:nowrap;
+    padding:7px 10px;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.25);
+    opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s ease,visibility .15s ease}
+  [data-tip]::before{content:'';position:absolute;top:50%;z-index:1301;width:0;height:0;
+    opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s ease,visibility .15s ease}
+  [data-tip]:hover::after,[data-tip]:hover::before{opacity:1;visibility:visible}
+  /* 气泡在按钮左侧（按钮位于右缘）→ 箭头朝右指向按钮 */
+  .tip-left:hover::after{right:calc(100% + 11px);transform:translateY(-50%)}
+  .tip-left:hover::before{right:calc(100% + 6px);transform:translateY(-50%);
+    border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:5px solid #111827}
+  /* 气泡在按钮右侧（按钮位于左缘）→ 箭头朝左指向按钮 */
+  .tip-right:hover::after{left:calc(100% + 11px);transform:translateY(-50%)}
+  .tip-right:hover::before{left:calc(100% + 6px);transform:translateY(-50%);
+    border-top:5px solid transparent;border-bottom:5px solid transparent;border-right:5px solid #111827}
+  /* 加载遮罩：全屏居中，进度条 + 百分比（z-index 最高，盖住所有控件） */
+  #loading{position:fixed;top:0;left:0;right:0;bottom:0;z-index:3000;
+    background:#f6f8fb;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    transition:opacity .4s ease}
+  #loading.hide{opacity:0;pointer-events:none}
+  #loading .ld-title{font-size:24px;font-weight:700;color:#111827;margin-bottom:8px}
+  #loading .ld-sub{font-size:13px;color:#6b7280;margin-bottom:26px}
+  #loading .ld-bar-wrap{width:260px;height:9px;background:#e5e7eb;border-radius:99px;overflow:hidden}
+  #loading .ld-bar{height:100%;width:0;background:linear-gradient(90deg,#2563eb,#0891b2);border-radius:99px;transition:width .2s ease}
+  #loading .ld-pct{margin-top:12px;font-size:14px;color:#4b5563;font-variant-numeric:tabular-nums}
 </style>
 <!-- 腾讯地图 GL JS 代理模式：无 key 参数，key 由后端持有 -->
 
 <script src="https://map.qq.com/api/gljs?v=1.exp&key=E3NBZ-XQWLZ-Q4WXN-73YQO-YMTEE-M4BFQ"></script>
 </head>
 <body>
+<!-- 首次加载遮罩：data.js 较大，用 XHR 带进度拉取，避免白屏 -->
+<div id="loading">
+  <div class="ld-title">中国高校地图</div>
+  <div class="ld-sub">教育部全国普通高等学校名单 · 正在加载地图数据…</div>
+  <div class="ld-bar-wrap"><div class="ld-bar" id="loadBar"></div></div>
+  <div class="ld-pct" id="loadPct">0%</div>
+</div>
 <div id="map"></div>
 <div class="src-foot" id="srcFoot"></div>
 
@@ -168,23 +225,29 @@
   </div>
   <div class="row">
     <label>办学层次</label>
-    <select id="lv">
-      <option value="all">全部（本科 + 专科）</option>
-      <option value="本科">仅本科</option>
-      <option value="专科">仅专科</option>
-    </select>
+    <div class="dd">
+      <select id="lv">
+        <option value="all">全部（本科 + 专科）</option>
+        <option value="本科">仅本科</option>
+        <option value="专科">仅专科</option>
+      </select>
+      <div class="dd-menu" role="listbox"></div>
+    </div>
   </div>
   <div class="row">
     <label>院校层次</label>
-    <select id="tier">
-      <option value="all">全部院校</option>
-      <option value="C9">C9 联盟</option>
-      <option value="985">985 工程</option>
-      <option value="211">211 工程</option>
-      <option value="双一流">双一流</option>
-      <option value="公办">公办</option>
-      <option value="民办">民办</option>
-    </select>
+    <div class="dd">
+      <select id="tier">
+        <option value="all">全部院校</option>
+        <option value="C9">C9 联盟</option>
+        <option value="985">985 工程</option>
+        <option value="211">211 工程</option>
+        <option value="双一流">双一流</option>
+        <option value="公办">公办</option>
+        <option value="民办">民办</option>
+      </select>
+      <div class="dd-menu" role="listbox"></div>
+    </div>
   </div>
   <div class="row" style="margin-bottom:4px">
     <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
@@ -216,18 +279,89 @@
     <div class="cc-stats" id="ccStats"></div>
   </div>
 </div>
-<button class="dist-panel-open" id="distOpen" type="button" title="展开院校面板" aria-label="展开院校面板">🏛</button>
-<button class="panel-open" id="panelOpen" type="button" title="展开搜索面板" aria-label="展开搜索面板">
+<button class="dist-panel-open tip-left" id="distOpen" type="button" data-tip="展开院校面板" aria-label="展开院校面板">🏛</button>
+<button class="label-toggle on tip-left" id="labelToggle" type="button" data-tip="显示/隐藏院校名字标签" aria-label="显示/隐藏院校名字标签">🏷</button>
+<button class="panel-open tip-right" id="panelOpen" type="button" data-tip="展开搜索面板" aria-label="展开搜索面板">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round">
     <circle cx="11" cy="11" r="7"></circle><line x1="16.2" y1="16.2" x2="21" y2="21"></line>
   </svg>
 </button>
 
-<script src="data.js"></script>
 <script>
+// 首次加载遮罩 + 进度：data.js(约746KB) 用 XHR 带进度拉取，避免白屏；
+// 加载完成后注入执行数据，等腾讯地图 TMap 就绪再启动应用 initApp()，最后淡出遮罩。
 (function () {
+  var bar = document.getElementById('loadBar');
+  var pct = document.getElementById('loadPct');
+  var sub = document.querySelector('#loading .ld-sub');
+  function setPct(p) {
+    if (bar) bar.style.width = p + '%';
+    if (pct) pct.textContent = p + '%';
+  }
+  function fail(msg) {
+    setPct(100);
+    if (pct) pct.textContent = '加载失败';
+    if (sub) sub.textContent = msg || '加载失败，请检查网络后刷新页面';
+  }
+  function hideLoading() {
+    setTimeout(function () {
+      var el = document.getElementById('loading');
+      if (el) el.classList.add('hide');
+    }, 150);
+  }
+  function start() {
+    if (typeof TMap !== 'undefined' && typeof TMap.Map === 'function') {
+      initApp();
+      hideLoading();
+      return;
+    }
+    var tries = 0;
+    var t = setInterval(function () {
+      tries++;
+      if (typeof TMap !== 'undefined' && typeof TMap.Map === 'function') {
+        clearInterval(t);
+        initApp();
+        hideLoading();
+      } else if (tries >= 50) {
+        clearInterval(t);
+        fail('腾讯地图组件加载失败，请检查网络后刷新页面');
+      }
+    }, 200);
+  }
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', 'data.js', true);
+  xhr.onprogress = function (e) {
+    if (e.lengthComputable && e.total) {
+      setPct(Math.min(99, Math.round(e.loaded / e.total * 100)));
+    }
+  };
+  xhr.onload = function () {
+    if (!(xhr.status === 200 || (xhr.status === 0 && xhr.responseText))) { fail(); return; }
+    try {
+      var s = document.createElement('script');
+      s.text = xhr.responseText;
+      document.head.appendChild(s);
+      if (typeof window.__UNI__ === 'undefined') { fail(); return; }
+    } catch (e) { fail(); return; }
+    setPct(100);
+    start();
+  };
+  xhr.onerror = function () { fail(); };
+  xhr.send();
+})();
+
+function initApp() {
   var D = window.__UNI__.universities;
   var meta = window.__UNI__.meta;
+
+  // ---------- 本地偏好：记住搜索面板/院校面板/名字标签最后显示状态（localStorage） ----------
+  function getPref(k, d) {
+    try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; }
+  }
+  function savePref(k, v) {
+    try { localStorage.setItem(k, v); } catch (e) {}
+  }
+  var labelOn = getPref('map_labels', '1') === '1';
 
   document.getElementById('cTotal').textContent = meta.count;
   document.getElementById('cMarked').textContent = meta.matched;
@@ -385,6 +519,91 @@
     });
   }
 
+  // 名字标签：官方 TMap.MultiLabel + TMap.LabelStyle。
+  // 官方 LabelStyle 原生支持 padding/backgroundColor/borderColor/borderWidth/borderRadius，
+  // 实现「白底胶囊 + 层次色外框」，padding 使背景自适应文字宽度（无需测宽、无需逐标签生成样式）。
+  // ⚠️ 官方 LabelStyle 仅接受纯文本 content（不支持 HTML/徽章），且不支持引线（连接线）。
+  //    引线需求以「标签悬浮在标记点上方 + 明显间隙」体现；如需真引线须另加图层，见回复说明。
+  var labelLayer = null;
+  // 全部院校都参与标签渲染：重叠与否交给官方 collisionOptions.sameSource 按 rank 避让，
+  // 非层次院校（普通本科/专科）在无重叠时也会正常显示标签（用户反馈：只显示 C9/985/211/双一流 是 CAP 过滤所致）。
+  // LABEL_CAP 仅作极端保护：单视图 >3000 所时按层次优先保留（当前全量 2952 所不会触发）。
+  var LABEL_CAP = 3000;
+
+  function tierColor(u) {
+    var t = u.tiers || [];
+    if (t.indexOf('C9') >= 0) return '#7c3aed';
+    if (t.indexOf('985') >= 0) return '#dc2626';
+    if (t.indexOf('211') >= 0) return '#2563eb';
+    if (t.indexOf('双一流') >= 0) return '#0891b2';
+    return u.level === '本科' ? '#2563eb' : '#d97706';
+  }
+  function tierLabelText(u) {
+    var t = u.tiers || [];
+    if (t.indexOf('C9') >= 0) return 'C9';
+    if (t.indexOf('985') >= 0) return '985';
+    if (t.indexOf('211') >= 0) return '211';
+    if (t.indexOf('双一流') >= 0) return '双一流';
+    return u.level === '本科' ? '本科' : '专科';
+  }
+  // 标签碰撞避让优先级：层次越高 rank 越大，重叠时优先保留高层次院校标签
+  function tierRank(u) {
+    var t = u.tiers || [];
+    if (t.indexOf('C9') >= 0) return 600;
+    if (t.indexOf('985') >= 0) return 500;
+    if (t.indexOf('211') >= 0) return 400;
+    if (t.indexOf('双一流') >= 0) return 300;
+    return u.level === '本科' ? 200 : 100;
+  }
+  // 按层次色生成 LabelStyle（同一层次色共享一个样式，共 6 种）
+  function labelStyle(color) {
+    return new TMap.LabelStyle({
+      color: '#111827', size: 12,
+      padding: '2px 8px',
+      backgroundColor: '#ffffff',
+      borderColor: color, borderWidth: 1.5, borderRadius: 5,
+      offset: { x: 0, y: -28 },          // 悬浮在标记点上方，间隙读作连接
+      alignment: 'center', verticalAlignment: 'middle'
+    });
+  }
+  function renderLabels(list) {
+    if (labelLayer) {
+      try { if (labelLayer.destroy) labelLayer.destroy(); else if (labelLayer.setMap) labelLayer.setMap(null); } catch (e) {}
+      labelLayer = null;
+    }
+    if (!labelOn || !list || !list.length) return;
+    if (!TMap || !TMap.MultiLabel || !TMap.LabelStyle) return; // 组件缺失时静默跳过，不影响标记点
+    var items = list;
+    if (list.length > LABEL_CAP) {
+      items = list.filter(function (u) {
+        var t = u.tiers || [];
+        return t.indexOf('C9') >= 0 || t.indexOf('985') >= 0 || t.indexOf('211') >= 0 || t.indexOf('双一流') >= 0;
+      });
+    }
+    var styles = {}, geos = [];
+    for (var i = 0; i < items.length; i++) {
+      var u = items[i];
+      var color = tierColor(u);
+      if (!styles[color]) styles[color] = labelStyle(color); // 同层次色共享样式
+      geos.push({
+        id: 'lab' + i, styleId: color,
+        position: new TMap.LatLng(u.lat, u.lng),
+        content: u.name + ' ' + tierLabelText(u), // 官方 LabelStyle 仅接受纯文本
+        rank: tierRank(u) // 碰撞避让优先级：层次越高 rank 越大，重叠时保留高优先标签
+      });
+    }
+    if (!geos.length) return;
+    try {
+      labelLayer = new TMap.MultiLabel({
+        map: map,
+        disableInteractive: true,   // 标签不拦截点击/拖拽，事件穿透到标记点与地图
+        collisionOptions: { sameSource: true, crossSource: false }, // 同图层标签碰撞避让，按 rank 优先级
+        styles: styles,
+        geometries: geos
+      });
+    } catch (e) { labelLayer = null; } // 标签失败不影响地图与搜索功能
+  }
+
   var markers = null;
   function rebuild() {
     closeInfo();
@@ -416,6 +635,7 @@
     markers.on('mouseover', function (e) { showInfo(e.geometry.properties); });
     markers.on('mouseout', function () { if (info) info.close(); });
     renderCampuses(list);
+    renderLabels(list);
     document.getElementById('shown').textContent = '当前显示 ' + list.length + ' 所';
     renderList(list, kw);
     // 检索结果变化：单结果直接聚焦，多结果自适应缩放以保证全部结果可见
@@ -429,7 +649,12 @@
     var wrap = document.getElementById('resultWrap');
     var ul = document.getElementById('resultList');
     var head = document.getElementById('resultHead');
-    if (!kw) { wrap.classList.remove('show'); ul.innerHTML = ''; return; }
+    // 无关键词时，仅当选择了「高校层次」类筛选（C9/985/211/双一流）才展示结果列表；
+    // 全部院校/公办/民办 数量过大，仍以地图展示为主（用户要求：选 C9/985/211/双一流 时无论有无关键词都显示列表）
+    var tierSel = document.getElementById('tier').value;
+    if (!kw && tierSel !== 'C9' && tierSel !== '985' && tierSel !== '211' && tierSel !== '双一流') {
+      wrap.classList.remove('show'); ul.innerHTML = ''; return;
+    }
     // 分校区：勾选后，把匹配高校的校区条目并入列表
     var campItems = [];
     if (document.getElementById('showCampus').checked) {
@@ -441,8 +666,8 @@
     }
     var total = list.length + campItems.length;
     wrap.classList.add('show');
-    head.textContent = '匹配结果（' + total + ' 条）· 点击定位';
-    if (!total) { ul.innerHTML = '<li class="result-empty">未找到匹配院校，试试其他关键词</li>'; return; }
+    head.textContent = (kw ? '匹配结果' : '按层次筛选') + '（' + total + ' 条）· 点击定位';
+    if (!total) { ul.innerHTML = '<li class="result-empty">' + (kw ? '未找到匹配院校，试试其他关键词' : '该层次暂无匹配院校') + '</li>'; return; }
     // 列表过多时只渲染前 200 条，避免卡顿
     var cap = 200;
     var showU = list.slice(0, cap);
@@ -556,6 +781,60 @@
   document.getElementById('tier').addEventListener('change', function () { rebuild(); });
   document.getElementById('showCampus').addEventListener('change', function () { rebuild(); });
 
+  // 自定义下拉菜单（#lv / #tier）：原生 select 仅作视觉触发器（appearance:none），
+  // mousedown 阻止原生弹出层（系统渲染，无圆角且右侧边框缺失），click 切换 .dd.open；
+  // 菜单项点击回写 select.value + 高亮 .sel + 关闭菜单 + 触发 change（转发给既有监听 → rebuild）
+  function initDd(sel) {
+    var wrap = sel.parentNode;
+    var menu = wrap.querySelector('.dd-menu');
+    if (!menu) return;
+    function buildItems() {
+      menu.innerHTML = Array.prototype.map.call(sel.options, function (op) {
+        return '<div class="dd-opt' + (op.selected ? ' sel' : '') + '" data-value="' +
+          op.value.replace(/"/g, '&quot;') + '">' + op.text + '</div>';
+      }).join('');
+    }
+    function closeAll(except) {
+      Array.prototype.forEach.call(document.querySelectorAll('.dd.open'), function (d) {
+        if (d !== except) d.classList.remove('open');
+      });
+    }
+    buildItems();
+    // 阻止浏览器原生下拉弹出（mousedown 是打开原生下拉的时机）
+    sel.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    // 点击触发器：关闭其它、切换本菜单
+    sel.addEventListener('click', function (e) {
+      e.stopPropagation();
+      closeAll(wrap);
+      wrap.classList.toggle('open');
+    });
+    // 点击菜单项：回写 select 值 + 高亮 + 关闭 + 触发 change（联动 rebuild）
+    menu.addEventListener('click', function (e) {
+      var opt = e.target;
+      if (!opt || !opt.classList || !opt.classList.contains('dd-opt')) return;
+      e.stopPropagation();
+      var v = opt.getAttribute('data-value');
+      if (v !== null && sel.value !== v) sel.value = v;
+      Array.prototype.forEach.call(menu.querySelectorAll('.dd-opt'), function (o) { o.classList.remove('sel'); });
+      opt.classList.add('sel');
+      wrap.classList.remove('open');
+      var ev;
+      try { ev = new Event('change', { bubbles: true }); }
+      catch (err) { ev = document.createEvent('Event'); ev.initEvent('change', true, false); }
+      sel.dispatchEvent(ev);
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.dd'), function (d) {
+    var sel = d.querySelector('select');
+    if (sel) initDd(sel);
+  });
+  // 点击面板外任意处：关闭所有已打开的下拉菜单
+  document.addEventListener('click', function (e) {
+    if (!e.target || !e.target.closest || !e.target.closest('.dd')) {
+      Array.prototype.forEach.call(document.querySelectorAll('.dd.open'), function (d) { d.classList.remove('open'); });
+    }
+  });
+
   // 城市分布表：基于全部已定位院校（不受筛选影响），按城市统计各层次数量
   function buildDist() {
     var byCity = {};
@@ -643,10 +922,12 @@
   panelClose.addEventListener('click', function () {
     panel.classList.add('collapsed');
     panelOpen.classList.add('show');
+    savePref('map_panel', 'closed');
   });
   panelOpen.addEventListener('click', function () {
     panel.classList.remove('collapsed');
     panelOpen.classList.remove('show');
+    savePref('map_panel', 'open');
   });
 
   // 城市分布面板收起/展开（右侧独立面板，紧邻地图缩放按钮）
@@ -656,10 +937,27 @@
   distClose.addEventListener('click', function () {
     distPanel.classList.add('collapsed');
     distOpen.classList.add('show');
+    savePref('map_distpanel', 'closed');
   });
   distOpen.addEventListener('click', function () {
     distPanel.classList.remove('collapsed');
     distOpen.classList.remove('show');
+    savePref('map_distpanel', 'open');
+  });
+
+  // 名字标签开关：显示/隐藏，状态记入 localStorage
+  var labelToggle = document.getElementById('labelToggle');
+  function syncLabelToggle() {
+    if (!labelToggle) return;
+    labelToggle.classList.toggle('on', labelOn);
+    labelToggle.classList.toggle('off', !labelOn);
+    labelToggle.title = labelOn ? '隐藏院校名字标签' : '显示院校名字标签';
+  }
+  labelToggle.addEventListener('click', function () {
+    labelOn = !labelOn;
+    savePref('map_labels', labelOn ? '1' : '0');
+    syncLabelToggle();
+    rebuild();
   });
 
   // 移动端/窄屏/竖屏：点击页面空白自动收起两个面板，避免遮挡地图
@@ -669,10 +967,12 @@
   function closeSearchPanel() {
     panel.classList.add('collapsed');
     panelOpen.classList.add('show');
+    savePref('map_panel', 'closed');
   }
   function closeDistPanel() {
     distPanel.classList.add('collapsed');
     distOpen.classList.add('show');
+    savePref('map_distpanel', 'closed');
   }
   document.addEventListener('click', function (e) {
     if (!isMobileish()) return;
@@ -688,11 +988,18 @@
   var DIST_MIN_W = 700;
   function fitDistPanel(force) {
     if (window.innerWidth < DIST_MIN_W) {
+      // 窄屏：强制收起院校面板（避免遮挡地图），不读偏好
       distPanel.classList.add('collapsed');
       distOpen.classList.add('show');
     } else if (force) {
-      distPanel.classList.remove('collapsed');
-      distOpen.classList.remove('show');
+      // 宽屏：按上次显示状态恢复（localStorage）
+      if (getPref('map_distpanel', 'open') === 'open') {
+        distPanel.classList.remove('collapsed');
+        distOpen.classList.remove('show');
+      } else {
+        distPanel.classList.add('collapsed');
+        distOpen.classList.add('show');
+      }
     }
   }
   // 窄窗口（<370px）搜索面板与右上角院校按钮会重叠：收窄面板给按钮让位，保证关闭×可点
@@ -700,12 +1007,21 @@
   function syncCompact() {
     document.body.classList.toggle('compact', window.innerWidth < COMPACT_W);
   }
-  fitDistPanel(true);
-  syncCompact();
+  // 初始化：按 localStorage 恢复搜索面板 / 院校面板 / 名字标签最后显示状态
+  function initPrefs() {
+    if (getPref('map_panel', 'open') === 'closed') {
+      panel.classList.add('collapsed');
+      panelOpen.classList.add('show');
+    }
+    syncLabelToggle();
+    fitDistPanel(true);
+    syncCompact();
+  }
+  initPrefs();
   window.addEventListener('resize', function () { fitDistPanel(false); syncCompact(); });
 
   rebuild();
-})();
+}
 </script>
 </body>
 </html>
