@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.8</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.9</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -131,6 +131,9 @@
     padding:6px 12px;line-height:1.5;text-shadow:0 1px 2px rgba(255,255,255,.85)}
   /* 右侧城市分布面板：顶部位置与搜索面板一致（top:16px） */
   /* 城市分布面板：border-box 防 324px 撑宽；max-height + overflow-y 防城市简介卡把面板撑出下缘 */
+  /* 面板 right:16 + z-index:1100，打开时位于右侧按钮功能区（label/share z:1050）上层，
+     覆盖按钮为正常状态（用户约定：打开面板时，面板置于按钮功能区上层）。
+     收起面板后按钮恢复可点击。 */
   .dist-panel{position:absolute;right:16px;top:16px;z-index:1100;width:290px;box-sizing:border-box;
     max-height:calc(100vh - 32px);overflow-y:auto;
     background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px 16px;
@@ -181,9 +184,10 @@
   .city-card .cc-stats{font-size:11px;color:#6b7280;background:#f9fafb;border-radius:6px;padding:6px 8px;margin-top:6px;line-height:1.6}
   .tip .cp-name{color:#059669;font-weight:600}
   /* 名字标签开关按钮：位于右侧院校按钮（top:16px）正下方（top:70px），z-index 1050 同按钮层 */
-  /* 右侧常显悬浮按钮（标签/分享）z-index:1200，须高于 #distPanel 的 1100，
-     否则院校面板展开时（默认态）会盖住它们，真实点击落在面板 body 上、按钮收不到点击 */
-  .label-toggle{position:absolute;right:16px;top:70px;z-index:1200;width:42px;height:42px;
+  /* 右侧常显悬浮按钮（标签/分享）z-index:1050，低于 #distPanel 的 1100：
+     打开城市分布面板时，面板置于按钮功能区上层（覆盖按钮，正常状态）；
+     收起面板后按钮恢复可点击。 */
+  .label-toggle{position:absolute;right:16px;top:70px;z-index:1050;width:42px;height:42px;
     background:#4b5563;color:#fff;border:none;border-radius:11px;
     box-shadow:0 2px 10px rgba(0,0,0,.2);font-size:19px;line-height:42px;text-align:center;
     cursor:pointer;display:flex;align-items:center;justify-content:center;
@@ -192,7 +196,7 @@
   .label-toggle.off{opacity:.55;background:#6b7280}
   .label-toggle:hover{filter:brightness(1.08)}
   /* 分享按钮：位于名字标签按钮（top:70px）正下方 top:124px，紫色的分享图标 */
-  .share-toggle{position:absolute;right:16px;top:124px;z-index:1200;width:42px;height:42px;
+  .share-toggle{position:absolute;right:16px;top:124px;z-index:1050;width:42px;height:42px;
     background:#7c3aed;color:#fff;border:none;border-radius:11px;
     box-shadow:0 2px 10px rgba(124,58,237,.32);cursor:pointer;
     display:flex;align-items:center;justify-content:center;
