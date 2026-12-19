@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师· 高报专用地图 Ver:1.0.6</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.7</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
-<meta property="og:title" content="中国高校地图 · 雪人老师· 高报专用地图">
+<meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
 <meta property="og:description" content="教育部官方全国普通高等学校名单，在图上全量定位，查看985/211/双一流分布，搜索校名与城市，助力高考志愿填报。雪人老师·歆敩咨询出品。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ditu.admans.cn/">
@@ -17,7 +17,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="中国高校地图 · 全国高校分布">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="中国高校地图 · 雪人老师· 高报专用地图">
+<meta name="twitter:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
 <meta name="twitter:description" content="教育部官方全国普通高等学校名单，在图上全量定位，查看985/211/双一流分布，搜索校名与城市。雪人老师·歆敩咨询出品。">
 <meta name="twitter:image" content="https://ditu.admans.cn/assets/og_cover_v2.jpg">
 <link rel="canonical" href="https://ditu.admans.cn/">
@@ -189,6 +189,19 @@
   .label-toggle.on{background:#2563eb}
   .label-toggle.off{opacity:.55;background:#6b7280}
   .label-toggle:hover{filter:brightness(1.08)}
+  /* 分享按钮：位于名字标签按钮（top:70px）正下方 top:124px，紫色的分享图标 */
+  .share-toggle{position:absolute;right:16px;top:124px;z-index:1050;width:42px;height:42px;
+    background:#7c3aed;color:#fff;border:none;border-radius:11px;
+    box-shadow:0 2px 10px rgba(124,58,237,.32);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    transition:background .2s ease,filter .2s ease}
+  .share-toggle:hover{filter:brightness(1.08)}
+  /* 分享结果提示（复制链接成功/失败） */
+  .share-toast{position:absolute;right:66px;top:130px;z-index:1400;background:#111827;color:#fff;
+    font-size:12px;padding:8px 12px;border-radius:7px;box-shadow:0 3px 12px rgba(0,0,0,.25);
+    opacity:0;visibility:hidden;transform:translateX(6px);white-space:nowrap;
+    transition:opacity .2s ease,transform .2s ease,visibility .2s ease;pointer-events:none}
+  .share-toast.show{opacity:1;visibility:visible;transform:translateX(0)}
   /* 悬停气泡提示（替代原生 title）：data-tip 属性 + 深色气泡 + 指向按钮的箭头
      ⚠️ 不要给 [data-tip] 加 position:relative —— 三个按钮已是 position:absolute，
         覆盖它会把它掉回文档流挤到左上角；绝对定位伪元素相对按钮本身定位即可。 */
@@ -313,6 +326,13 @@
 </div>
 <button class="dist-panel-open tip-left" id="distOpen" type="button" data-tip="展开院校面板" aria-label="展开院校面板">🏛</button>
 <button class="label-toggle on tip-left" id="labelToggle" type="button" data-tip="显示/隐藏院校名字标签" aria-label="显示/隐藏院校名字标签">🏷</button>
+<button class="share-toggle tip-left" id="shareBtn" type="button" data-tip="复制分享链接（含当前视图快照）" aria-label="复制分享链接">
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle>
+    <line x1="8.6" y1="10.5" x2="15.4" y2="6.5"></line><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"></line>
+  </svg>
+</button>
+<div class="share-toast" id="shareToast">已复制分享链接</div>
 <button class="panel-open tip-right" id="panelOpen" type="button" data-tip="展开搜索面板" aria-label="展开搜索面板">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round">
     <circle cx="11" cy="11" r="7"></circle><line x1="16.2" y1="16.2" x2="21" y2="21"></line>
@@ -395,6 +415,48 @@ function initApp() {
   }
   var labelOn = getPref('map_labels', '1') === '1';
 
+  // ---------- 分享快照：把当前视图状态编码进 URL query ----------
+  // 参数：q=关键词 lv=办学层次 t=院校层次 c=类别(military,police) cp=分校区 lb=名字标签
+  //      lat/lng/z=地图视野  s=选中院校标识码(code)
+  var pinnedUni = null; // 点击信息窗「钉住」的院校（悬停高亮不记录）
+
+  function shareParams() {
+    var p = new URLSearchParams();
+    var q = document.getElementById('kw').value.trim();
+    var lv = document.getElementById('lv').value;
+    var t = document.getElementById('tier').value;
+    var cats = getCatSel();
+    if (q) p.set('q', q);
+    if (lv !== 'all') p.set('lv', lv);
+    if (t !== 'all') p.set('t', t);
+    if (cats.length) p.set('c', cats.join(','));
+    if (document.getElementById('showCampus').checked) p.set('cp', '1');
+    if (!labelOn) p.set('lb', '0');
+    try {
+      var c = map.getCenter();
+      var la = (c && typeof c.lat === 'number') ? c.lat : (c && c.getLat ? c.getLat() : 0);
+      var ln = (c && typeof c.lng === 'number') ? c.lng : (c && c.getLng ? c.getLng() : 0);
+      p.set('lat', Number(la).toFixed(5));
+      p.set('lng', Number(ln).toFixed(5));
+      p.set('z', Number(map.getZoom()).toFixed(2));
+    } catch (e) {}
+    if (pinnedUni) { var key = pinnedUni.code || pinnedUni.name; if (key) p.set('s', key); }
+    return p;
+  }
+
+  var restoring = false; // 还原快照期间禁止回写 URL，避免覆盖待还原的参数
+  function syncUrlNow() {
+    var qs = shareParams().toString();
+    try { history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } catch (e) {}
+    return qs;
+  }
+  var syncUrlTimer = null;
+  function syncUrl() {
+    if (restoring) return;
+    if (syncUrlTimer) { clearTimeout(syncUrlTimer); syncUrlTimer = null; }
+    syncUrlTimer = setTimeout(function () { if (!restoring) syncUrlNow(); }, 120);
+  }
+
   document.getElementById('cTotal').textContent = meta.count;
   document.getElementById('cMarked').textContent = meta.matched;
   document.getElementById('cCov').textContent = meta.coverage + '%';
@@ -418,6 +480,11 @@ function initApp() {
     zoom: 4.3,
     center: new TMap.LatLng(35.86, 104.19),
   });
+  // 地图平移/缩放后同步视野到 URL（防抖，避免拖拽过程中频繁写 history）
+  try {
+    map.on('pan', function () { syncUrl(); });
+    map.on('zoom', function () { syncUrl(); });
+  } catch (e) {}
   // 隐藏默认缩放按钮（罗盘保留）；控件异步渲染，多试几次
   (function () {
     var tryHide = 0;
@@ -718,7 +785,7 @@ function initApp() {
     });
     if (markers) { markers.destroy(); markers = null; }
     markers = new TMap.MultiMarker({ map: map, styles: styles, geometries: geos });
-    markers.on('click', function (e) { showInfo(e.geometry.properties); });
+    markers.on('click', function (e) { pinnedUni = e.geometry.properties; showInfo(e.geometry.properties); syncUrl(); });
     markers.on('mouseover', function (e) { showInfo(e.geometry.properties); });
     markers.on('mouseout', function () { if (info) info.close(); });
     renderCampuses(list);
@@ -728,6 +795,7 @@ function initApp() {
     // 检索结果变化：单结果直接聚焦，多结果自适应缩放以保证全部结果可见
     if (list.length === 1) focusUniversity(list[0]);
     else if (list.length > 1) fitResults(list);
+    syncUrl();
     return list;
   }
 
@@ -791,12 +859,14 @@ function initApp() {
 
   // 定位到单所院校：地图居中、红色高亮、弹信息窗
   function focusUniversity(u) {
+    pinnedUni = u; // 记录为当前选中院校，供分享快照还原
     map.setCenter(new TMap.LatLng(u.lat, u.lng));
     map.setZoom(14);
     if (markers) {
       markers.setGeometries([{ id: 'focus', position: new TMap.LatLng(u.lat, u.lng), styleId: 'f', properties: u }]);
     }
     showInfo(u);
+    syncUrl();
   }
 
   // 定位到单所分校区：地图居中、弹校区信息窗
@@ -1133,7 +1203,118 @@ function initApp() {
   initPrefs();
   window.addEventListener('resize', function () { fitDistPanel(false); syncCompact(); });
 
-  rebuild();
+  // ---------- 分享快照还原：从 URL query 恢复分享时的视图 ----------
+  function restoreSnapshot() {
+    var p;
+    try { p = new URLSearchParams(location.search); } catch (e) { return; }
+    if (!p.toString()) return; // 无快照参数，保持默认视图
+    restoring = true; // 还原期间禁止 rebuild/pan 回写 URL
+    try {
+      // 1) 筛选控件（rebuild 前设置，让地图按快照条件渲染）
+      if (p.has('q')) document.getElementById('kw').value = p.get('q');
+      syncClear();
+      if (p.has('lv')) document.getElementById('lv').value = p.get('lv');
+      if (p.has('t')) document.getElementById('tier').value = p.get('t');
+      if (p.has('c')) {
+        var want = (p.get('c') || '').split(',');
+        Array.prototype.forEach.call(document.querySelectorAll('.cat-pill'), function (b) {
+          b.classList.toggle('on', want.indexOf(b.getAttribute('data-cat')) >= 0);
+        });
+      }
+      if (p.get('cp') === '1') document.getElementById('showCampus').checked = true;
+      if (p.has('lb')) {
+        labelOn = p.get('lb') !== '0';
+        syncLabelToggle();
+      }
+      // 2) 重建地图（此时会 fitResults/focusUniversity 自动定视野）
+      rebuild();
+      // 3) 用精确视野覆盖（分享时用户手动平移/缩放过的情况）
+      var la = parseFloat(p.get('lat')), ln = parseFloat(p.get('lng')), z = parseFloat(p.get('z'));
+      if (!isNaN(la) && !isNaN(ln)) {
+        map.setCenter(new TMap.LatLng(la, ln));
+        if (!isNaN(z)) map.setZoom(z);
+      }
+      // 4) 还原选中的院校：弹信息窗（不重置视野，保持上面设置的精确视野）
+      if (p.has('s')) {
+        var key = p.get('s'), hit = null;
+        for (var i = 0; i < D.length; i++) {
+          if ((D[i].code && D[i].code === key) || D[i].name === key) { hit = D[i]; break; }
+        }
+        if (hit) { pinnedUni = hit; showInfo(hit); }
+      }
+    } catch (e) { /* 参数异常时保持默认视图，不影响主流程 */ }
+    finally { restoring = false; }
+  }
+  restoreSnapshot();
+  if (!location.search) { // 无快照：正常重建，但首屏不污染地址栏（交互后才开始实时同步）
+    restoring = true;
+    rebuild();
+    restoring = false;
+  }
+
+  // ---------- 分享按钮：复制带快照的链接 ----------
+  (function () {
+    var btn = document.getElementById('shareBtn');
+    var toast = document.getElementById('shareToast');
+    var toastTimer = null;
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2200);
+    }
+    function fallbackCopy(text, done) {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;width:2em;height:2em;opacity:0;border:0;padding:0;';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      done(!!ok);
+    }
+    function copyDone(ok) { showToast(ok ? '已复制分享链接' : '复制失败，请手动复制地址栏链接'); }
+    function doCopy(text) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { copyDone(true); }, function () { fallbackCopy(text, copyDone); });
+        } else fallbackCopy(text, copyDone);
+      } catch (e) { fallbackCopy(text, copyDone); }
+    }
+    function doShare() {
+      var qs = syncUrlNow(); // 先即时同步当前状态到地址栏，保证链接是最新快照
+      var url = location.origin + location.pathname + (qs ? '?' + qs : '');
+      var title = document.title.replace(/ Ver:.*$/, '');
+      var summary = (document.getElementById('shown') || {}).textContent || '';
+      var text = title + '\n' + (summary ? summary + '\n' : '') + '打开可查看分享时的地图视图：\n' + url;
+      // 优先唤醒系统自带分享面板（Web Share API，移动端/部分桌面浏览器支持）
+      var data = { title: title, text: summary ? (summary + '，打开可查看分享时的地图视图') : '打开可查看分享时的地图视图', url: url };
+      var canShare = false;
+      try {
+        canShare = (typeof navigator.canShare === 'function' ? navigator.canShare(data) : false)
+          && typeof navigator.share === 'function';
+        if (!canShare && typeof navigator.share === 'function' && typeof navigator.canShare !== 'function') canShare = true;
+      } catch (e) { canShare = false; }
+      if (canShare) {
+        var settled = false;
+        try {
+          var p = navigator.share(data);
+          if (p && p.then) {
+            p.then(function () { settled = true; }, function (err) {
+              settled = true;
+              // 用户主动取消不打扰；其他失败降级复制
+              if (!err || err.name !== 'AbortError') doCopy(text);
+            });
+            // 兜底：分享面板未回调时也不卡住（不重复复制，避免打扰）
+            setTimeout(function () { if (!settled) settled = true; }, 3000);
+            return;
+          }
+        } catch (e) { /* 落到下方复制 */ }
+      }
+      doCopy(text); // 不支持系统分享：降级复制
+    }
+    if (btn) btn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); doShare(); });
+  })();
 }
 </script>
 </body>
