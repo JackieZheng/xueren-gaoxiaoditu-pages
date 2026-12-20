@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.11</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.12</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -87,6 +87,13 @@
     background:#e5e7eb;color:#6b7280;border-radius:50%;font-size:13px;cursor:pointer;
     display:none;padding:0}
   #kwClear:hover{background:#d1d5db;color:#111827}
+  /* 下拉框清空按钮：与 #kwClear 同风格，位于右侧箭头左侧，仅非默认选项时显示 */
+  .dd select{padding-right:44px}
+  .selClear{position:absolute;right:24px;top:50%;transform:translateY(-50%);
+    width:18px;height:18px;line-height:16px;text-align:center;border:none;
+    background:#e5e7eb;color:#6b7280;border-radius:50%;font-size:13px;cursor:pointer;
+    display:none;padding:0;z-index:2}
+  .selClear:hover{background:#d1d5db;color:#111827}
   /* 面板收起/展开：收起用原地缩放淡出，不用 translateX 推出屏幕外——
      推出屏幕外的 transform 会撑大 document.scrollWidth，在预览 iframe 里露出右侧空白 */
   .panel{transition:transform .28s cubic-bezier(.4,0,.2,1),opacity .28s ease}
@@ -231,7 +238,8 @@
     transition:opacity .4s ease}
   #loading.hide{opacity:0;pointer-events:none}
   #loading .ld-title{font-size:24px;font-weight:700;color:#111827;margin-bottom:8px}
-  #loading .ld-sub{font-size:13px;color:#6b7280;margin-bottom:26px}
+  #loading .ld-sub{font-size:13px;color:#6b7280;line-height:1.7;text-align:center}
+  #loading .ld-status{font-size:13px;color:#6b7280;margin-bottom:26px;text-align:center}
   #loading .ld-bar-wrap{width:260px;height:9px;background:#e5e7eb;border-radius:99px;overflow:hidden}
   #loading .ld-bar{height:100%;width:0;background:linear-gradient(90deg,#2563eb,#0891b2);border-radius:99px;transition:width .2s ease}
   #loading .ld-pct{margin-top:12px;font-size:14px;color:#4b5563;font-variant-numeric:tabular-nums}
@@ -278,7 +286,8 @@
 <!-- 首次加载遮罩：data.js 较大，用 XHR 带进度拉取，避免白屏 -->
 <div id="loading">
   <div class="ld-title">中国高校地图</div>
-  <div class="ld-sub">数据基于教育部全国普通高等学校名单 · 正在加载地图数据…</div>
+  <div class="ld-sub">数据基于教育部全国普通高等学校名单</div>
+  <div class="ld-status">正在加载地图数据…</div>
   <div class="ld-bar-wrap"><div class="ld-bar" id="loadBar"></div></div>
   <div class="ld-pct" id="loadPct">0%</div>
 </div>
@@ -308,6 +317,7 @@
         <option value="本科">仅本科</option>
         <option value="专科">仅专科</option>
       </select>
+      <button class="selClear" id="lvClear" type="button" title="恢复默认选项" aria-label="恢复默认选项">×</button>
       <div class="dd-menu" role="listbox"></div>
     </div>
   </div>
@@ -323,6 +333,7 @@
         <option value="公办">公办</option>
         <option value="民办">民办</option>
       </select>
+      <button class="selClear" id="tierClear" type="button" title="恢复默认选项" aria-label="恢复默认选项">×</button>
       <div class="dd-menu" role="listbox"></div>
     </div>
   </div>
@@ -384,46 +395,120 @@
 (function () {
   var bar = document.getElementById('loadBar');
   var pct = document.getElementById('loadPct');
-  var sub = document.querySelector('#loading .ld-sub');
+  var sub = document.querySelector('#loading .ld-status');
+  var loadStart = Date.now();
+  // 进度条平滑逼近目标值：从第一帧起持续移动，避免「4% 停一下 → 突跳 70%」的阶梯感。
+  // 每次 setPct 只更新目标，由 requestAnimationFrame 逐帧向目标滑动（16% 收敛/帧）。
+  var pctNow = 0, pctTarget = 0, pctRAF = null;
+  function paintPct() {
+    var v = Math.round(pctNow);
+    if (bar) bar.style.width = v + '%';
+    if (pct) pct.textContent = v + '%';
+  }
   function setPct(p) {
-    if (bar) bar.style.width = p + '%';
-    if (pct) pct.textContent = p + '%';
+    pctTarget = Math.max(0, Math.min(100, p));
+    if (typeof requestAnimationFrame !== 'function') { pctNow = pctTarget; paintPct(); return; }
+    if (pctRAF) return; // 已有动画在跑，仅更新目标，当前帧循环会接续
+    (function step() {
+      var diff = pctTarget - pctNow;
+      if (Math.abs(diff) < 0.4) { pctNow = pctTarget; paintPct(); pctRAF = null; return; }
+      pctNow += diff * 0.16;
+      paintPct();
+      pctRAF = requestAnimationFrame(step);
+    })();
   }
   function fail(msg) {
+    failed = true;
+    if (fakeTimer) { clearInterval(fakeTimer); fakeTimer = null; }
+    if (startTimer) { clearTimeout(startTimer); startTimer = null; }
     setPct(100);
     if (pct) pct.textContent = '加载失败';
     if (sub) sub.textContent = msg || '加载失败，请检查网络后刷新页面';
   }
   function hideLoading() {
-    setTimeout(function () {
-      var el = document.getElementById('loading');
-      if (el) el.classList.add('hide');
-    }, 150);
+    // 遮罩淡出（进度节奏已由 finishLoading 明确控制：94→100% 用 1200ms，100% 再保持 800ms）
+    var el = document.getElementById('loading');
+    if (el) el.classList.add('hide');
+  }
+  // 应用初始化完成后的收尾进度：94%→100% 固定用 1200ms 爬升（此时地图仍在渲染，让用户看到
+  // 进度真正走满），100% 后再保持 800ms 才淡出遮罩——修复「还没到 100% 进度条就消失」。
+  // 用【确定性直写】而非 setPct 的 rAF 平滑：等待阶段 pctNow 可能只收敛到 ~92%，若靠 rAF
+  // 收敛，initApp 同步阻塞主线程后 rAF 无法推进，进度会停在 92% 就淡出。这里直接设
+  // pctNow/pctTarget 并 paint，保证 94→100 爬升与 100% 延时严格按时间轴显示。
+  function finishLoading() {
+    var t0 = Date.now(), STEP = 1200;
+    // 起点强制对齐 ≥94，避免从 92/93 继续
+    pctNow = Math.max(pctNow, 94); pctTarget = Math.max(pctTarget, 94); paintPct();
+    var timer = setInterval(function () {
+      var k = Math.min(1, (Date.now() - t0) / STEP);
+      var v = 94 + Math.round(k * 6); // 94 → 100（线性爬升）
+      pctNow = v; pctTarget = v; paintPct();
+      if (k >= 1) {
+        clearInterval(timer);
+        pctNow = 100; pctTarget = 100; paintPct();
+        setTimeout(hideLoading, 800); // 100% 保持 800ms 后淡出
+      }
+    }, 50);
+  }
+  // ===== 进度节奏（定稿）=====
+  //   1) 0→54%：假进度，固定 2000ms 匀速爬升（确定性直写，不依赖 rAF 与下载事件，前段不卡顿不突跳）
+  //   2) 54→70%：真数据（data.js 下载 onprogress 细粒度映射，真实进度接管）
+  //   3) 70→94%：等待 TMap 就绪（真实等待，200ms +1.2%，约 10s 封顶）
+  //   4) 94→100%：finishLoading 假爬升 1200ms + 100% 保持 800ms 后淡出
+  var FAKE_MS = 2000, FAKE_END = 54;
+  var fakeT0 = Date.now(), fakeDone = false, failed = false;
+  var realPct = 0;        // 真实下载进度（54→70）
+  var dataReady = false;  // data.js 已注入且 __UNI__ 就绪
+  var started = false, startTimer = null;
+  var fakeTimer = null;
+  function beginWaitStage() {
+    if (started || failed || !fakeDone || !dataReady) return;
+    started = true;
+    setPct(70); // 真实数据段收尾；rAF 平滑 54→70
+    // 给 54→70 一点平滑过渡时间，再进入 initApp（同步阻塞，避免过渡帧被吞掉）
+    startTimer = setTimeout(function () { startTimer = null; if (!failed) start(); }, 260);
   }
   function start() {
+    // 进入「等待 TMap 就绪」阶段：70%→94%
     if (typeof TMap !== 'undefined' && typeof TMap.Map === 'function') {
       initApp();
-      hideLoading();
+      finishLoading();
       return;
     }
     var tries = 0;
     var t = setInterval(function () {
       tries++;
+      // 等待期间缓慢爬升（最多约 10s 到 94%），让用户看到进度一直在动
+      setPct(Math.min(94, 70 + Math.round(tries * 1.2)));
       if (typeof TMap !== 'undefined' && typeof TMap.Map === 'function') {
         clearInterval(t);
         initApp();
-        hideLoading();
+        finishLoading();
       } else if (tries >= 50) {
         clearInterval(t);
         fail('腾讯地图组件加载失败，请检查网络后刷新页面');
       }
     }, 200);
   }
+  // 0→54% 假进度：固定 2000ms 匀速（直写，确定性计时，避免 rAF 被阻塞时卡在 0%）
+  fakeTimer = setInterval(function () {
+    var k = Math.min(1, (Date.now() - fakeT0) / FAKE_MS);
+    var v = Math.round(k * FAKE_END);
+    if (v > pctNow) { pctNow = v; pctTarget = v; paintPct(); }
+    if (k >= 1) {
+      clearInterval(fakeTimer); fakeTimer = null; fakeDone = true;
+      if (realPct > pctTarget) setPct(realPct); // 下载中的真实进度接管（54→70）
+      beginWaitStage();
+    }
+  }, 50);
   var xhr = new XMLHttpRequest();
   xhr.open('GET', 'data.js', true);
   xhr.onprogress = function (e) {
     if (e.lengthComputable && e.total) {
-      setPct(Math.min(99, Math.round(e.loaded / e.total * 100)));
+      // 下载真实进度映射 54%→70%（假进度走完前先缓存，不打断前段 2000ms）
+      var v = Math.min(70, 54 + Math.round(e.loaded / e.total * 16));
+      if (v > realPct) realPct = v;
+      if (fakeDone) setPct(realPct);
     }
   };
   xhr.onload = function () {
@@ -434,8 +519,9 @@
       document.head.appendChild(s);
       if (typeof window.__UNI__ === 'undefined') { fail(); return; }
     } catch (e) { fail(); return; }
-    setPct(100);
-    start();
+    realPct = 70; dataReady = true; // 数据就绪，真实数据段终点 70%
+    if (fakeDone) setPct(70);
+    beginWaitStage();
   };
   xhr.onerror = function () { fail(); };
   xhr.send();
@@ -565,6 +651,28 @@ function initApp() {
       'stroke="#ffffff" stroke-width="1.6"/></svg>';
     return 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
+  // 有院校介绍的标注点专属图标：中心圆点内嵌「学校建筑」符号（与 🏫 同义，SVG 矢量确保 GL 贴图稳定渲染）
+  // + 外圈圆环（呼吸/闪烁效果）。腾讯地图 GL 的标记按贴图渲染，SVG 内嵌 SMIL/CSS 动画都不会动，
+  // 因此圆环做成【静态常显】（消除「初始有时不显示」），呼吸由 JS 定时在 _i（收）/ _ip（张）两帧间
+  // 切换 styleId 实现（updateGeometries，兼容 canvas 贴图渲染），且比原 r17 收敛缩小一圈。
+  function introDotSvg(color, op, pulse) {
+    // 圆环缩小：静止环 r11.5、呼吸外张环 r13.5（原 r13/r15.5，满足「再缩小」）；
+    // 中心圆点恢复 r9、建筑图标保持原尺寸（用户明确「圆点+建筑图标 不缩小」）。
+    // 画布 36px（呼吸最大直径 27px，留白足够），锚点不变。
+    var ringR = pulse ? 13.5 : 11.5;
+    var ringSw = pulse ? 1.4 : 1.9;
+    var ringOp = pulse ? 0.30 : 0.70;
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36">' +
+      // 外圈圆环：静态常显（无 SMIL 依赖），保证初始即渲染、所有浏览器一致
+      '<circle cx="18" cy="18" r="' + ringR + '" fill="none" stroke="' + color + '" stroke-width="' + ringSw + '" stroke-opacity="' + ringOp + '"/>' +
+      // 中心圆点（原尺寸）
+      '<circle cx="18" cy="18" r="9" fill="' + color + '" fill-opacity="' + op + '" stroke="#ffffff" stroke-width="1.8"/>' +
+      // 学校建筑图标（白色：三角屋顶 + 主体，镂空门）——原尺寸
+      '<path d="M18 12.6l5 3h-1.4v3.8h-7.2v-3.8h-1.4z" fill="#ffffff"/>' +
+      '<rect x="16.8" y="16.4" width="2.4" height="3" fill="' + color + '"/>' +
+      '</svg>';
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
   var styles = {
     b: new TMap.MarkerStyle({ width: 22, height: 22, anchor: { x: 11, y: 11 }, src: dotSvg('#2563eb', 0.55) }),
     s: new TMap.MarkerStyle({ width: 20, height: 20, anchor: { x: 10, y: 10 }, src: dotSvg('#f59e0b', 0.55) }),
@@ -576,6 +684,24 @@ function initApp() {
     t211: new TMap.MarkerStyle({ width: 26, height: 26, anchor: { x: 13, y: 13 }, src: dotSvg('#2563eb', 0.85) }),
     tsyl: new TMap.MarkerStyle({ width: 24, height: 24, anchor: { x: 12, y: 12 }, src: dotSvg('#0891b2', 0.8) }),
   };
+  // 有介绍院校的专属标记：8 个层次各两份变体——_i 静止环（常显）、_ip 外张环（呼吸），
+  // 统一 36px（比原 34–46px 收敛），层次仍以颜色区分。呼吸帧由 JS 定时切换 styleId 驱动。
+  var INTRO_COLORS = [
+    ['b', '#2563eb', 0.55], ['s', '#f59e0b', 0.55], ['f', '#dc2626', 0.9],
+    ['c', '#10b981', 0.9], ['t9', '#7c3aed', 0.95], ['t985', '#dc2626', 0.9],
+    ['t211', '#2563eb', 0.85], ['tsyl', '#0891b2', 0.8]
+  ];
+  INTRO_COLORS.forEach(function (x) {
+    styles[x[0] + '_i'] = new TMap.MarkerStyle({ width: 36, height: 36, anchor: { x: 18, y: 18 }, src: introDotSvg(x[1], x[2], false) });
+    styles[x[0] + '_ip'] = new TMap.MarkerStyle({ width: 36, height: 36, anchor: { x: 18, y: 18 }, src: introDotSvg(x[1], x[2], true) });
+  });
+  // 有介绍判定：hasIntro 定义在下方院校介绍脚本块的 IIFE 内（局部作用域、非全局），
+  // 这里必须经 window.__INTRO__ 访问——直接裸引用 hasIntro 会抛
+  // ReferenceError 并使标记层渲染中断（表现为地图无任何标注点）。
+  function hasIntroSafe(name) {
+    var I = window.__INTRO__;
+    return !!(I && I.hasIntro && I.hasIntro(name));
+  }
   function tierStyle(u) {
     var t = u.tiers || [];
     if (t.indexOf('C9') >= 0) return 't9';
@@ -584,6 +710,91 @@ function initApp() {
     if (t.indexOf('双一流') >= 0) return 'tsyl';
     return u.level === '本科' ? 'b' : 's';
   }
+  // 呼吸/闪烁状态：由 JS 定时翻转，配合 _i / _ip 两帧切换实现圆环呼吸
+  var INTRO_PULSE_ON = false, INTRO_PULSE_TIMER = null;
+  // 最终标记样式：无介绍用基础层次样式；有介绍按当前呼吸帧用 _i（静止环）或 _ip（外张环）
+  function markerStyleId(u) {
+    var base = tierStyle(u);
+    return hasIntroSafe(u.name) ? base + (INTRO_PULSE_ON ? '_ip' : '_i') : base;
+  }
+  // 定位态（focusUniversity 的单枚红色标记）：有介绍同样套圆环+呼吸（f_i/f_ip），
+  // 无介绍保持纯红点 f。否则点搜索结果定位后会看到「无圆环的纯红点」，与地图标记不一致。
+  function focusStyleId(u) {
+    return hasIntroSafe(u.name) ? 'f' + (INTRO_PULSE_ON ? '_ip' : '_i') : 'f';
+  }
+  // 标记优先级（层叠顺序）：越高越在上层。用户明确顺序：C9>985>211>双一流>军校>警校>普通本科>专科>分校区。
+  // 层次优先于类别（如 985 军校按 985 算）；分校区另设最低层（renderCampuses zIndex = MARKER_ZBASE + 1）。
+  function markerPriority(u) {
+    var t = u.tiers || [];
+    if (t.indexOf('C9') >= 0) return 9;
+    if (t.indexOf('985') >= 0) return 8;
+    if (t.indexOf('211') >= 0) return 7;
+    if (t.indexOf('双一流') >= 0) return 6;
+    if (u.cat === 'military') return 5;
+    if (u.cat === 'police') return 4;
+    return u.level === '本科' ? 3 : 2;
+  }
+  // 图层 zIndex 基准：优先级 p 的图层 zIndex = MARKER_ZBASE + p（越高越在上层）
+  var MARKER_ZBASE = 100;
+  // 按优先级分组的标记图层：key = 优先级数字（2–9）或 'focus'（定位焦点层，最高）
+  var markerLayers = {};
+  var markers = null; // 兼容引用：指向当前最高优先级 / 焦点图层
+  function destroyMarkerLayers() {
+    Object.keys(markerLayers).forEach(function (k) {
+      var l = markerLayers[k];
+      if (l) { try { l.destroy(); } catch (e) {} }
+    });
+    markerLayers = {};
+    markers = null;
+  }
+  // 标记图层交互（点击/悬停/移出）：多图层共用同一套处理
+  function bindMarkerEvents(layer) {
+    layer.on('click', function (e) {
+      var u = e.geometry.properties, I = window.__INTRO__;
+      pinnedUni = u; syncUrl();
+      if (!I) { showInfo(u); return; }
+      I.getIntroByName(u.name, function (intro) {
+        if (intro) { closeInfo(true); I.openIntroPanel(u, intro); } else showInfo(u);
+      }, function () { showIntroLoading(u); });
+    });
+    layer.on('mouseover', function (e) {
+      var u = e.geometry.properties, I = window.__INTRO__;
+      if (I) I.setMapCursor(I.hasIntro(u.name) ? 'pointer' : '');
+      showInfo(u);
+    });
+    layer.on('mouseout', function () { if (window.__INTRO__) window.__INTRO__.setMapCursor(''); if (info) closeInfo(); });
+  }
+  // 就地重绘所有标记的样式：不重建图层、不重置视野、不打断交互。
+  // 用于两类场景：① 院校介绍索引就绪后，把有介绍的标注点换成专属图标+圆环；
+  //               ② 呼吸动画每帧翻转 INTRO_PULSE_ON 时切换 _i/_ip。
+  // 必须定义在【主 IIFE】内（markers/markerStyleId 同作用域），经 window.__introRedraw 暴露给院校介绍块，
+  // 避免跨 IIFE 直接引用 markers/tierStyle 抛 ReferenceError（此前该重绘从未真正生效）。
+  function redrawMarkerStyles() {
+    var layers = Object.keys(markerLayers).map(function (k) { return markerLayers[k]; });
+    for (var li = 0; li < layers.length; li++) {
+      var m = layers[li];
+      if (!m || !m.getGeometries || !m.setGeometries) continue;
+      var gs = m.getGeometries();
+      if (!gs || !gs.length) continue;
+      // 原地映射当前几何：定位态单枚焦点标记（id='focus'）保留并照常套圆环；
+      // 全量列表 id 恒为 'g'+i。两种情况都就地 setGeometries，不会互相覆盖。
+      m.setGeometries(gs.map(function (g) {
+        var u = g.properties;
+        var sid = (g.id === 'focus') ? focusStyleId(u) : markerStyleId(u);
+        return { id: g.id, position: g.position, styleId: sid, properties: u };
+      }));
+    }
+  }
+  window.__introRedraw = redrawMarkerStyles;
+  // 呼吸动画驱动：JS 定时翻转 INTRO_PULSE_ON，配合 _i/_ip 两帧实现圆环呼吸。
+  // 就地 setGeometries 不改变位置与 id，命中测试不变，因此不跳过任何状态
+  // （点搜索结果定位后信息窗常开，仍需呼吸）。markers 未就绪时自动空转。
+  // 两帧间隔 900ms ≈ 1.8s 一个呼吸周期（轻柔，不刺眼）。
+  function introPulseStep() {
+    INTRO_PULSE_ON = !INTRO_PULSE_ON;
+    redrawMarkerStyles();
+  }
+  INTRO_PULSE_TIMER = setInterval(introPulseStep, 900);
 
   // 列表短标签（节省空间）：C9->C、985->9、211->2、双一流->双、公办->公、民办->民、中外合作->中外、境外->境
   var SHORT_TIER = { 'C9': 'C', '985': '9', '211': '2', '双一流': '双' };
@@ -647,6 +858,15 @@ function initApp() {
     try { info.on('closeclick', function () { if (info) { try { info.close(); } catch (e) {} info = null; } if (pinnedUni) { pinnedUni = null; syncUrl(); } }); } catch (e) {}
   }
 
+  // 院校介绍分片首次加载时的等待反馈：让用户知道正在拉取该省介绍数据，而不是干等
+  function showIntroLoading(u) {
+    closeInfo(true);
+    info = new TMap.InfoWindow({
+      map: map, position: new TMap.LatLng(u.lat, u.lng), offset: new TMap.Point(0, -14),
+      content: '<div class="tip"><b class="nm">' + u.name + '</b><br><span class="m">正在加载院校介绍…</span></div>'
+    });
+  }
+
   // 分校区点：仅当开关开启且主校在当前筛选列表中时显示
   var campusLayer = null;
   var allCampuses = window.__UNI__.campuses || [];
@@ -657,7 +877,56 @@ function initApp() {
     var lb = document.getElementById('campusLabel');
     if (lb) lb.textContent = '显示分校区（' + Object.keys(cs).length + ' 所双一流 · ' + allCampuses.length + ' 个校区）';
   })();
+  // 分校区悬停名称标签：鼠标悬停校区标记时在点上方显示「校名 · 校区名」。
+  // 用独立 MultiLabel 实例（而非给每个校区点挂标签），避免标签与校区标记互相遮挡/闪烁：
+  //   - disableInteractive: true  标签本身不拦截指针事件，事件穿透到下方校区标记，悬停/点击判定不被遮挡；
+  //   - isStopPropagation: false   事件继续冒泡，不阻断地图拖拽与其它图层点击。
+  // 悬浮位置 offset {x:0,y:-28} 与主校名字标签口径一致，落在校区点正上方。
+  var campusHoverLabel = null;
+  function hideCampusHoverLabel() {
+    if (campusHoverLabel) { try { campusHoverLabel.destroy(); } catch (e) {} }
+    campusHoverLabel = null;
+  }
+  function showCampusHoverLabel(c) {
+    if (!c || c.lat == null || c.lng == null) return;
+    hideCampusHoverLabel(); // 先隐藏旧标签，防重叠
+    if (!TMap || !TMap.MultiLabel || !TMap.LabelStyle) return; // 组件缺失时静默跳过，不影响标记点
+    try {
+      campusHoverLabel = new TMap.MultiLabel({
+        map: map,
+        zIndex: MARKER_ZBASE + 60,   // 悬停标签置于最顶层（高于名字标签层与所有标注点）
+        disableInteractive: true,    // 标签不响应交互：避免遮挡校区点的悬停判定
+        isStopPropagation: false,   // 事件继续冒泡，不阻断地图拖拽与点击
+        collisionOptions: { sameSource: true, crossSource: false },
+        styles: {
+          cp: new TMap.LabelStyle({
+            color: '#111827', size: 12,
+            padding: '2px 8px',
+            backgroundColor: '#ffffff',
+            borderColor: '#0f766e', borderWidth: 1.5, borderRadius: 5,
+            offset: { x: 0, y: -28 },  // 悬浮在校区点上方，不压住标记本身
+            alignment: 'center', verticalAlignment: 'middle'
+          })
+        },
+        geometries: [{
+          id: 'cp0', styleId: 'cp',
+          content: c.school + ' · ' + c.campus, // 官方 LabelStyle 仅接受纯文本
+          position: new TMap.LatLng(c.lat, c.lng),
+          properties: c
+        }]
+      });
+    } catch (e) { campusHoverLabel = null; }
+  }
+  // 校区信息窗（校区标记点击 / 校区标签点击共用）：显示校名 · 校区名 + 校区地址
+  function showCampusInfo(c) {
+    if (!c || c.lat == null || c.lng == null) return;
+    var html = '<div class="tip"><span class="cp-name">' + c.school + ' · ' + c.campus + '</span><br>' +
+      '<span class="m">校区地址：' + c.address + '</span></div>';
+    closeInfo();
+    info = new TMap.InfoWindow({ map: map, position: new TMap.LatLng(c.lat, c.lng), offset: new TMap.Point(0, -10), content: html });
+  }
   function renderCampuses(visibleList) {
+    hideCampusHoverLabel(); // 重建标记前先隐藏悬停标签，防重叠/残留
     if (campusLayer) { campusLayer.destroy(); campusLayer = null; }
     var on = document.getElementById('showCampus').checked;
     if (!on) return;
@@ -670,13 +939,19 @@ function initApp() {
       geos.push({ id: 'c' + i, position: new TMap.LatLng(c.lat, c.lng), styleId: 'c', properties: c });
     });
     if (!geos.length) return;
-    campusLayer = new TMap.MultiMarker({ map: map, styles: styles, geometries: geos });
+    // 分校区标记优先级最低：zIndex = MARKER_ZBASE + 1，位于所有院校标记之下
+    campusLayer = new TMap.MultiMarker({ map: map, styles: styles, geometries: geos, zIndex: MARKER_ZBASE + 1 });
+    // 悬停：显示校区名称标签（校名 · 校区名），悬浮在点上方。
+    // 名字标签开启时该标签已常驻渲染，悬停仅作冗余信息，无需重复显示。
+    campusLayer.on('mouseover', function (e) {
+      if (labelOn) return;
+      if (e && e.geometry) showCampusHoverLabel(e.geometry.properties);
+    });
+    // 移出：隐藏校区名称标签
+    campusLayer.on('mouseout', function () { hideCampusHoverLabel(); });
     campusLayer.on('click', function (e) {
-      var c = e.geometry.properties;
-      var html = '<div class="tip"><span class="cp-name">' + c.school + ' · ' + c.campus + '</span><br>' +
-        '<span class="m">校区地址：' + c.address + '</span></div>';
-      closeInfo();
-      info = new TMap.InfoWindow({ map: map, position: new TMap.LatLng(c.lat, c.lng), offset: new TMap.Point(0, -10), content: html });
+      hideCampusHoverLabel(); // 点击先隐藏悬停标签，避免与信息窗重叠
+      showCampusInfo(e.geometry.properties);
     });
   }
 
@@ -742,6 +1017,11 @@ function initApp() {
       });
     }
     var styles = {}, geos = [];
+    // 分校区标签：与院校标签同属 labelLayer，统一受「名字标签」开关控制，
+    // 并参与同一碰撞避让（rank 50 为最低优先级，重叠时让位院校标签）
+    var showCamp = document.getElementById('showCampus').checked;
+    var visibleSchools = {};
+    if (showCamp) list.forEach(function (u) { visibleSchools[u.name] = 1; });
     for (var i = 0; i < items.length; i++) {
       var u = items[i];
       var color = tierColor(u);
@@ -754,10 +1034,28 @@ function initApp() {
         properties: u       // 挂上该校数据，供标签自身悬停/点击回写信息（避免穿透到下方其它标注点）
       });
     }
+    // 分校区标签：跟随「名字标签」开关显示/隐藏，仅在所属主校标签已渲染时出现
+    if (showCamp) {
+      styles['cp'] = labelStyle('#0f766e'); // 分校区统一墨绿边，与校区标记同色系
+      allCampuses.forEach(function (c, i) {
+        if (!visibleSchools[c.school]) return;
+        if (!items.some(function (u) { return u.name === c.school; })) return;
+        if (c.lat == null || c.lng == null) return;
+        geos.push({
+          id: 'cpl' + i, styleId: 'cp',
+          position: new TMap.LatLng(c.lat, c.lng),
+          content: c.school + ' · ' + c.campus, // 官方 LabelStyle 仅接受纯文本
+          rank: 50, // 碰撞避让优先级最低：重叠时先让位院校标签
+          properties: c,
+          campus: true // 标记为分校区标签：点击按校区信息窗处理，不进入院校介绍逻辑
+        });
+      });
+    }
     if (!geos.length) return;
     try {
       labelLayer = new TMap.MultiLabel({
         map: map,
+        zIndex: MARKER_ZBASE + 50, // 名字标签层置顶：高于全部标注点图层（校区 101、院校 102–109、焦点 110），避免被圆点遮挡
         disableInteractive: false, // 标签参与交互：悬停/点击标签显示该校信息（原为 true，事件会穿透到下方其它标注点，弹出别的学校）
         isStopPropagation: false,  // 事件继续冒泡，不阻断地图拖拽与点击
         collisionOptions: { sameSource: true, crossSource: false }, // 同图层标签碰撞避让，按 rank 优先级
@@ -767,18 +1065,23 @@ function initApp() {
       // 标签悬停：显示标签所属院校信息，与下方标注点一致（无标签命中时关闭弹框）
       labelLayer.on('hover', function (e) {
         var g = e && e.geometry, I = window.__INTRO__;
-        if (g && g.properties) { if (I) I.setMapCursor(I.hasIntro(g.properties.name) ? 'pointer' : ''); showInfo(g.properties); }
+        if (g && g.properties) {
+          if (g.campus) { if (I) I.setMapCursor(''); showCampusInfo(g.properties); }
+          else { if (I) I.setMapCursor(I.hasIntro(g.properties.name) ? 'pointer' : ''); showInfo(g.properties); }
+        }
         else { if (I) I.setMapCursor(''); if (info) closeInfo(); }
       });
-      // 点击标签：有院校介绍则打开介绍面板，否则同悬停弹该校信息
+      // 点击标签：分校区标签弹校区信息窗；有院校介绍则打开介绍面板，否则同悬停弹该校信息
       labelLayer.on('click', function (e) {
         var g = e && e.geometry, I = window.__INTRO__;
         if (!g || !g.properties) return;
+        if (g.campus) { showCampusInfo(g.properties); return; }
         var u = g.properties;
         if (!I) { showInfo(u); return; }
         I.getIntroByName(u.name, function (intro) {
-          if (intro) I.openIntroPanel(u, intro); else showInfo(u);
-        });
+          // 先关「正在加载院校介绍…」提示窗，再开面板；否则提示窗会一直残留在地图上
+          if (intro) { closeInfo(true); I.openIntroPanel(u, intro); } else showInfo(u);
+        }, function () { showIntroLoading(u); });
       });
     } catch (e) { labelLayer = null; } // 标签失败不影响地图与搜索功能
   }
@@ -808,7 +1111,6 @@ function initApp() {
     return out;
   }
 
-  var markers = null;
   function rebuild() {
     closeInfo();
     var kw = document.getElementById('kw').value.trim();
@@ -840,25 +1142,22 @@ function initApp() {
       var re = kwReg(kw);
       list = base.filter(function (u) { return re.test(u.name); });
     }
-    var geos = list.map(function (u, i) {
-      return { id: 'g' + i, position: new TMap.LatLng(u.lat, u.lng), styleId: tierStyle(u), properties: u };
+    // 按优先级分组为多个图层：zIndex = MARKER_ZBASE + priority，优先级高者在上层。
+    // （腾讯地图 GL 的 MultiMarker 仅图层级 zIndex，几何点无 rank 字段，故须拆层）
+    var groups = {};
+    list.forEach(function (u, i) {
+      var p = markerPriority(u);
+      if (!groups[p]) groups[p] = [];
+      groups[p].push({ id: 'g' + i, position: new TMap.LatLng(u.lat, u.lng), styleId: markerStyleId(u), properties: u });
     });
-    if (markers) { markers.destroy(); markers = null; }
-    markers = new TMap.MultiMarker({ map: map, styles: styles, geometries: geos });
-    markers.on('click', function (e) {
-      var u = e.geometry.properties, I = window.__INTRO__;
-      pinnedUni = u; syncUrl();
-      if (!I) { showInfo(u); return; }
-      I.getIntroByName(u.name, function (intro) {
-        if (intro) I.openIntroPanel(u, intro); else showInfo(u);
-      });
+    destroyMarkerLayers();
+    var ps = Object.keys(groups).map(Number).sort(function (a, b) { return a - b; });
+    ps.forEach(function (p) {
+      var layer = new TMap.MultiMarker({ map: map, styles: styles, geometries: groups[p], zIndex: MARKER_ZBASE + p });
+      bindMarkerEvents(layer);
+      markerLayers[p] = layer;
     });
-    markers.on('mouseover', function (e) {
-      var u = e.geometry.properties, I = window.__INTRO__;
-      if (I) I.setMapCursor(I.hasIntro(u.name) ? 'pointer' : '');
-      showInfo(u);
-    });
-    markers.on('mouseout', function () { if (window.__INTRO__) window.__INTRO__.setMapCursor(''); if (info) closeInfo(); });
+    if (ps.length) markers = markerLayers[ps[ps.length - 1]]; // 指向最高优先级图层
     renderCampuses(list);
     renderLabels(list);
     document.getElementById('shown').textContent = '当前显示 ' + list.length + ' 所';
@@ -933,9 +1232,12 @@ function initApp() {
     pinnedUni = u; // 记录为当前选中院校，供分享快照还原
     map.setCenter(new TMap.LatLng(u.lat, u.lng));
     map.setZoom(14);
-    if (markers) {
-      markers.setGeometries([{ id: 'focus', position: new TMap.LatLng(u.lat, u.lng), styleId: 'f', properties: u }]);
-    }
+    // 清空全部优先级图层，只留焦点标记；焦点层 zIndex 高于所有院校层（分校区在最下）
+    destroyMarkerLayers();
+    var focusLayer = new TMap.MultiMarker({ map: map, styles: styles, geometries: [{ id: 'focus', position: new TMap.LatLng(u.lat, u.lng), styleId: focusStyleId(u), properties: u }], zIndex: MARKER_ZBASE + 10 });
+    bindMarkerEvents(focusLayer);
+    markerLayers['focus'] = focusLayer;
+    markers = focusLayer;
     showInfo(u);
     syncUrl();
   }
@@ -1007,8 +1309,38 @@ function initApp() {
     syncDistSelect('');
     kwInput.focus();
   });
-  document.getElementById('lv').addEventListener('change', function () { rebuild(); });
-  document.getElementById('tier').addEventListener('change', function () { rebuild(); });
+  document.getElementById('lv').addEventListener('change', function () { syncSelClear(); rebuild(); });
+  document.getElementById('tier').addEventListener('change', function () { syncSelClear(); rebuild(); });
+  // 下拉框清空按钮：非默认选项时显示，点击恢复默认（'all'）并重建地图
+  var lvSel = document.getElementById('lv');
+  var tierSel = document.getElementById('tier');
+  var lvClear = document.getElementById('lvClear');
+  var tierClear = document.getElementById('tierClear');
+  function syncSelClear() {
+    lvClear.style.display = lvSel.value !== 'all' ? 'block' : 'none';
+    tierClear.style.display = tierSel.value !== 'all' ? 'block' : 'none';
+  }
+  // 同步自定义下拉菜单的选中高亮：按 select 当前值给对应 .dd-opt 加 .sel
+  // （清除按钮/URL 还原直接改 select.value 不走菜单点击路径，须手动同步高亮）
+  function syncDdHighlight(sel) {
+    var wrap = sel.parentNode;
+    if (!wrap) return;
+    Array.prototype.forEach.call(wrap.querySelectorAll('.dd-opt'), function (o) {
+      o.classList.toggle('sel', o.getAttribute('data-value') === sel.value);
+    });
+  }
+  function resetSelect(sel, clearBtn) {
+    sel.value = 'all';
+    syncSelClear();
+    syncDdHighlight(sel); // 恢复默认时把菜单高亮同步回「全部」
+    rebuild();
+    // 关闭可能展开的自定义菜单
+    var wrap = sel.parentNode;
+    if (wrap) wrap.classList.remove('open');
+  }
+  lvClear.addEventListener('click', function () { resetSelect(lvSel, lvClear); });
+  tierClear.addEventListener('click', function () { resetSelect(tierSel, tierClear); });
+  syncSelClear();
   document.getElementById('showCampus').addEventListener('change', function () { rebuild(); });
   // 院校类别胶囊（军校/警校）：多选并存，点击切换选中态后重建地图
   Array.prototype.forEach.call(document.querySelectorAll('.cat-pill'), function (pill) {
@@ -1286,6 +1618,9 @@ function initApp() {
       syncClear();
       if (p.has('lv')) document.getElementById('lv').value = p.get('lv');
       if (p.has('t')) document.getElementById('tier').value = p.get('t');
+      syncSelClear();
+      syncDdHighlight(document.getElementById('lv'));
+      syncDdHighlight(document.getElementById('tier'));
       if (p.has('c')) {
         var want = (p.get('c') || '').split(',');
         Array.prototype.forEach.call(document.querySelectorAll('.cat-pill'), function (b) {
@@ -1444,7 +1779,7 @@ function initApp() {
   // ---------- 院校介绍：按省分包懒加载 ----------
   // dist/intro/index.js -> window.__UNI_INTRO_INDEX__={校名:省代码}, window.__UNI_INTRO_PROV__={省代码:省名}
   // dist/intro/<省代码>.js -> window.__UNI_INTRO__[省代码]=[条目]
-  var INTRO_INDEX = null, INTRO_PROV = {}, INTRO_CACHE = {}, INTRO_READY = null;
+  var INTRO_INDEX = null, INTRO_PROV = {}, INTRO_CACHE = {}, INTRO_PENDING = {}, INTRO_READY = null;
   // 指北站点锚点映射：intro/zhibei_map.js -> window.__ZHIBEI_MAP__={校名:锚点}，由 sync_pages 构建时从指北 nav_bm.js 生成
   var ZHIBEI_MAP = {};
   function escHtml(s) {
@@ -1474,20 +1809,26 @@ function initApp() {
     });
     return INTRO_READY;
   }
-  function getIntroByName(name, cb) {
+  function getIntroByName(name, cb, onLoading) {
     introIndexReady().then(function () {
       var code = (INTRO_INDEX || {})[name];
       if (!code) return cb && cb(null);
       if (INTRO_CACHE[code]) return cb && cb(INTRO_CACHE[code][name] || null);
+      // 该省分片已在加载：排队等待，避免重复创建 script
+      if (INTRO_PENDING[code]) { INTRO_PENDING[code].push(cb); return; }
+      if (onLoading) onLoading(); // 首次拉取该省分片，通知 UI 显示加载中
+      INTRO_PENDING[code] = [cb];
       var s = document.createElement('script');
       s.src = 'intro/' + code + '.js';
       s.onload = function () {
         var arr = (window.__UNI_INTRO__ || {})[code] || [];
         INTRO_CACHE[code] = {};
         arr.forEach(function (x) { INTRO_CACHE[code][x.name] = x; });
-        cb && cb(INTRO_CACHE[code][name] || null);
+        var cbs = INTRO_PENDING[code] || [cb];
+        INTRO_PENDING[code] = null;
+        cbs.forEach(function (f) { f && f(INTRO_CACHE[code][name] || null); });
       };
-      s.onerror = function () { INTRO_CACHE[code] = {}; cb && cb(null); };
+      s.onerror = function () { INTRO_PENDING[code] = null; INTRO_CACHE[code] = {}; cb && cb(null); };
       document.head.appendChild(s);
     });
   }
@@ -1568,6 +1909,12 @@ function initApp() {
   }
   // 首帧后加载 index.js（轻量，提前就绪以同步判断 hasIntro 手形）
   function preloadIntroIndex() { introIndexReady(); }
+  // 索引就绪后重绘标注点：首屏渲染时索引分片可能尚未加载完，先按普通样式，就绪后换专属图标。
+  // 重绘逻辑定义在主 IIFE 内（window.__introRedraw），这里只做触发——避免跨 IIFE 直接
+  // 引用 markers/tierStyle 抛 ReferenceError（此前该重绘因跨块引用从未生效）。
+  introIndexReady().then(function () {
+    if (window.__introRedraw) window.__introRedraw();
+  });
   bindIntroUI();
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', preloadIntroIndex);
