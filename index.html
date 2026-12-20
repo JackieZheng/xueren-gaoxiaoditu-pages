@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.12</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.13</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -112,7 +112,11 @@
   .tmap-scale-text,.logo-text{display:none!important}
   .legend{display:flex;gap:14px;font-size:12px;color:#4b5563;margin-top:4px}
   .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
-  .tip{font-size:13px;line-height:1.7;padding:2px 2px}
+  /* 信息窗（InfoWindow）内容：地图库内层 div 自带 white-space:nowrap，长地址/长校名不换行会把卡片撑出屏幕宽度。
+     这里给 .tip 限宽 + 允许换行，窄屏按视口宽度自适应，保证左右留白不被裁切 */
+  .tip{font-size:13px;line-height:1.7;padding:2px 2px;
+    max-width:min(320px,calc(100vw - 64px));white-space:normal;
+    overflow-wrap:anywhere;word-break:break-word}
   .tip b{font-size:14px}
   .tip b.nm{display:block;margin-bottom:2px}
   .tip .m{color:#6b7280}
@@ -223,15 +227,22 @@
     opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s ease,visibility .15s ease}
   [data-tip]::before{content:'';position:absolute;top:50%;z-index:1301;width:0;height:0;
     opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s ease,visibility .15s ease}
-  [data-tip]:hover::after,[data-tip]:hover::before{opacity:1;visibility:visible}
+  [data-tip]:hover::after,[data-tip]:hover::before,
+  [data-tip].tip-show::after,[data-tip].tip-show::before{opacity:1;visibility:visible}
   /* 气泡在按钮左侧（按钮位于右缘）→ 箭头朝右指向按钮 */
-  .tip-left:hover::after{right:calc(100% + 11px);transform:translateY(-50%)}
-  .tip-left:hover::before{right:calc(100% + 6px);transform:translateY(-50%);
+  .tip-left:hover::after,.tip-left.tip-show::after{right:calc(100% + 11px);transform:translateY(-50%)}
+  .tip-left:hover::before,.tip-left.tip-show::before{right:calc(100% + 6px);transform:translateY(-50%);
     border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:5px solid #111827}
   /* 气泡在按钮右侧（按钮位于左缘）→ 箭头朝左指向按钮 */
-  .tip-right:hover::after{left:calc(100% + 11px);transform:translateY(-50%)}
-  .tip-right:hover::before{left:calc(100% + 6px);transform:translateY(-50%);
+  .tip-right:hover::after,.tip-right.tip-show::after{left:calc(100% + 11px);transform:translateY(-50%)}
+  .tip-right:hover::before,.tip-right.tip-show::before{left:calc(100% + 6px);transform:translateY(-50%);
     border-top:5px solid transparent;border-bottom:5px solid transparent;border-right:5px solid #111827}
+  /* 触屏设备没有真正的悬停：点按后残留的 :hover 会让气泡常驻挡地图 →
+     屏蔽 hover 触发，改由 JS 在点击时加 .tip-show 短暂显示，1.8 秒后自动收起 */
+  @media (hover:none){
+    [data-tip]:hover::after,[data-tip]:hover::before{opacity:0;visibility:hidden}
+    [data-tip].tip-show::after,[data-tip].tip-show::before{opacity:1;visibility:visible}
+  }
   /* 加载遮罩：全屏居中，进度条 + 百分比（z-index 最高，盖住所有控件） */
   #loading{position:fixed;top:0;left:0;right:0;bottom:0;z-index:3000;
     background:#f6f8fb;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -376,7 +387,7 @@
 </div>
 <button class="dist-panel-open tip-left" id="distOpen" type="button" data-tip="展开院校面板" aria-label="展开院校面板">🏛</button>
 <button class="label-toggle on tip-left" id="labelToggle" type="button" data-tip="显示/隐藏院校名字标签" aria-label="显示/隐藏院校名字标签">🏷</button>
-<button class="share-toggle tip-left" id="shareBtn" type="button" data-tip="复制分享链接（含当前视图快照）" aria-label="复制分享链接">
+<button class="share-toggle tip-left" id="shareBtn" type="button" data-tip="复制分享（截图+链接）" aria-label="复制分享链接">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle>
     <line x1="8.6" y1="10.5" x2="15.4" y2="6.5"></line><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"></line>
@@ -390,6 +401,21 @@
 </button>
 
 <script>
+// —— 地图画布可截图：腾讯地图 GL 默认 preserveDrawingBuffer:false，canvas.toDataURL/drawImage 会读到空白。
+//    在 TMap 创建 WebGL 上下文前强制开启保留缓冲，分享功能才能同步抓到真实渲染画面（成熟可行方案）。——
+(function () {
+  var orig = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+    if ((type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') && (!attrs || attrs.preserveDrawingBuffer !== true)) {
+      var a = {};
+      var src = attrs || {};
+      for (var k in src) a[k] = src[k];
+      a.preserveDrawingBuffer = true;
+      attrs = a;
+    }
+    return orig.call(this, type, attrs);
+  };
+})();
 // 首次加载遮罩 + 进度：data.js(约746KB) 用 XHR 带进度拉取，避免白屏；
 // 加载完成后注入执行数据，等腾讯地图 TMap 就绪再启动应用 initApp()，最后淡出遮罩。
 (function () {
@@ -1546,6 +1572,32 @@ function initApp() {
     rebuild();
   });
 
+  // 气泡提示（data-tip）自动收起：移动端点按按钮后 :hover 会残留导致气泡常驻遮挡地图，
+  // 这里统一在点击时加 .tip-show 短暂显示（1.8s），到时自动移除；点地图空白处立即收起。
+  // 桌面端 hover 常驻由纯 CSS 负责，不受影响。
+  (function () {
+    var tips = document.querySelectorAll('[data-tip]');
+    var tipTimer = null, tipActive = null;
+    function hideTip() {
+      if (tipTimer) { clearTimeout(tipTimer); tipTimer = null; }
+      if (tipActive) { tipActive.classList.remove('tip-show'); tipActive = null; }
+    }
+    Array.prototype.forEach.call(tips, function (btn) {
+      btn.addEventListener('click', function () {
+        hideTip();
+        btn.classList.add('tip-show');
+        tipActive = btn;
+        tipTimer = setTimeout(hideTip, 1800);
+      });
+    });
+    document.addEventListener('pointerdown', function (e) {
+      if (!tipActive) return;
+      var t = e.target;
+      if (t === tipActive || (t && t.closest && t.closest('[data-tip]') === tipActive)) return;
+      hideTip();
+    }, true);
+  })();
+
   // 移动端/窄屏/竖屏：点击页面空白自动收起两个面板，避免遮挡地图
   function isMobileish() {
     return window.innerWidth < 768 || window.innerHeight > window.innerWidth;
@@ -1668,7 +1720,7 @@ function initApp() {
     restoring = false;
   }
 
-  // ---------- 分享按钮：复制带快照的链接 ----------
+  // ---------- 分享按钮：复制带快照的链接 + 当前界面截图（截图在复制信息前边） ----------
   (function () {
     var btn = document.getElementById('shareBtn');
     var toast = document.getElementById('shareToast');
@@ -1677,7 +1729,7 @@ function initApp() {
       toast.textContent = msg;
       toast.classList.add('show');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2200);
+      toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2600);
     }
     function fallbackCopy(text, done) {
       var ta = document.createElement('textarea');
@@ -1689,13 +1741,135 @@ function initApp() {
       document.body.removeChild(ta);
       done(!!ok);
     }
-    function copyDone(ok) { showToast(ok ? '已复制分享链接' : '复制失败，请手动复制地址栏链接'); }
+    function copyDone(ok, withShot) {
+      if (ok) showToast(withShot ? '已复制截图+分享链接' : '已复制分享链接');
+      else showToast('复制失败，请手动复制地址栏链接');
+    }
+    // 文本复制（原行为）
     function doCopy(text) {
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(function () { copyDone(true); }, function () { fallbackCopy(text, copyDone); });
-        } else fallbackCopy(text, copyDone);
-      } catch (e) { fallbackCopy(text, copyDone); }
+          navigator.clipboard.writeText(text).then(function () { copyDone(true, false); }, function () { fallbackCopy(text, function (o) { copyDone(o, false); }); });
+        } else fallbackCopy(text, function (o) { copyDone(o, false); });
+      } catch (e) { fallbackCopy(text, function (o) { copyDone(o, false); }); }
+    }
+    // —— 截图：抓取地图 WebGL 画布（preserveDrawingBuffer 已强制开启）绘制到 2D canvas ——
+    function grabMapShot(maxW) {
+      var container = null;
+      try { container = (map && map.getContainer) ? map.getContainer() : null; } catch (e) { container = null; }
+      if (!container) container = document.getElementById('map');
+      if (!container) return null;
+      var cvs = container.querySelectorAll('canvas');
+      if (!cvs.length) return null;
+      var cv = cvs[0], best = 0;
+      for (var i = 0; i < cvs.length; i++) {
+        var a = (cvs[i].width || 0) * (cvs[i].height || 0);
+        if (a > best) { best = a; cv = cvs[i]; }
+      }
+      if (!cv || !cv.width || !cv.height) return null;
+      try {
+        var scale = Math.min(1, (maxW || 1000) / cv.width);
+        var w = Math.max(1, Math.round(cv.width * scale));
+        var h = Math.max(1, Math.round(cv.height * scale));
+        var out = document.createElement('canvas');
+        out.width = w; out.height = h;
+        var ctx = out.getContext('2d');
+        ctx.drawImage(cv, 0, 0, w, h);
+        // 防空白：抽样检测是否有非黑/非透明像素（若 preserveDrawingBuffer 未生效，读到的是全黑/全透明）
+        var data = ctx.getImageData(0, 0, w, h).data;
+        var blank = true;
+        for (var j = 0; j < data.length; j += 64) {
+          if (data[j] !== 0 || data[j + 1] !== 0 || data[j + 2] !== 0 || data[j + 3] !== 0) { blank = false; break; }
+        }
+        return blank ? null : out;
+      } catch (e) { return null; }
+    }
+    function dataURLtoBlob(durl) {
+      var m = durl.match(/^data:([^;,]+)[^,]*,(.*)$/);
+      if (!m) return null;
+      var bstr = atob(m[2]), n = bstr.length, u8 = new Uint8Array(n);
+      for (var i = 0; i < n; i++) u8[i] = bstr.charCodeAt(i);
+      return new Blob([u8], { type: m[1] });
+    }
+    function wrapText(ctx, text, maxW) {
+      var lines = [], cur = '';
+      for (var i = 0; i < text.length; i++) {
+        var t = cur + text[i];
+        if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = text[i]; }
+        else cur = t;
+      }
+      if (cur) lines.push(cur);
+      return lines;
+    }
+    // —— 合成分享图：上=当前界面截图，下=信息卡片（标题/条件行/提示/链接），即「截图在信息前边」 ——
+    function composeShareImage(shot, title, intro, url) {
+      var w = shot.width;
+      var pad = 22, gap = 8;
+      var F = "'PingFang SC','Microsoft YaHei',sans-serif";
+      var meas = document.createElement('canvas').getContext('2d');
+      var maxTextW = w - pad * 2;
+      var titleFont = 'bold 21px ' + F;
+      var introFont = '15px ' + F;
+      var hintFont = '13px ' + F;
+      var urlFont = '14px ' + F;
+      meas.font = introFont;
+      var introLines = wrapText(meas, intro, maxTextW);
+      meas.font = urlFont;
+      var urlLines = wrapText(meas, url, maxTextW);
+      var titleH = 30, introH = introLines.length * 21 + 6, hintH = 20, urlH = urlLines.length * 19 + 4;
+      var cardH = pad + titleH + gap + introH + gap + hintH + gap + urlH + pad;
+      var out = document.createElement('canvas');
+      out.width = w; out.height = shot.height + cardH;
+      var ctx = out.getContext('2d');
+      // 卡片白底
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, shot.height, w, cardH);
+      // 顶部：当前界面截图
+      ctx.drawImage(shot, 0, 0);
+      // 分隔线
+      ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, shot.height + 0.5); ctx.lineTo(w, shot.height + 0.5); ctx.stroke();
+      // 文字
+      var y = shot.height + pad + 22;
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#111827'; ctx.font = titleFont;
+      ctx.fillText(title, pad, y);
+      y += titleH + gap;
+      ctx.fillStyle = '#374151'; ctx.font = introFont;
+      for (var i = 0; i < introLines.length; i++) { ctx.fillText(introLines[i], pad, y); y += 21; }
+      y += 6 + gap;
+      ctx.fillStyle = '#6b7280'; ctx.font = hintFont;
+      ctx.fillText('打开链接即可查看分享的地图', pad, y);
+      y += hintH + gap;
+      ctx.fillStyle = '#2563eb'; ctx.font = urlFont;
+      for (var j = 0; j < urlLines.length; j++) { ctx.fillText(urlLines[j], pad, y); y += 19; }
+      return out;
+    }
+    // —— 复制：截图+信息 一次写入（image/png 与 text/plain），失败逐级降级纯文本 ——
+    function copyWithShot(shot, text, title, intro, url) {
+      if (!shot) { doCopy(text); return; }
+      var comp;
+      try { comp = composeShareImage(shot, title, intro, url); } catch (e) { comp = null; }
+      if (!comp) { doCopy(text); return; }
+      var imgBlob = null, txtBlob = null;
+      try {
+        imgBlob = dataURLtoBlob(comp.toDataURL('image/png'));
+        txtBlob = new Blob([text], { type: 'text/plain' });
+      } catch (e) { imgBlob = null; }
+      if (imgBlob && navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) {
+        try {
+          navigator.clipboard.write([new ClipboardItem({ 'image/png': imgBlob, 'text/plain': txtBlob })])
+            .then(function () { copyDone(true, true); }, function () {
+              // 多类型失败（个别浏览器/Safari 限制）→ 退化为仅图片
+              try {
+                navigator.clipboard.write([new ClipboardItem({ 'image/png': imgBlob })])
+                  .then(function () { copyDone(true, true); }, function () { doCopy(text); });
+              } catch (e2) { doCopy(text); }
+            });
+          return;
+        } catch (e) { /* 落到下方降级 */ }
+      }
+      doCopy(text);
     }
     // 读取当前筛选条件（供文案生成，替代原来不准确的「当前显示 N 所」）
     // 地图视野与三项 UI 面板状态只进 URL 快照（shareParams），不进文案
@@ -1742,17 +1916,18 @@ function initApp() {
         if (!canShare && typeof navigator.share === 'function' && typeof navigator.canShare !== 'function') canShare = true;
       } catch (e) { canShare = false; }
       if (canShare) {
-        // 复制与系统分享面板并行执行（用户明确：两者不冲突、是并行的）。
-        // 先复制链接（在用户手势内，保证复制一定成功），再尝试拉起系统面板；
+        // 复制（截图+信息）与系统分享面板并行执行（用户明确：两者不冲突、是并行的）。
+        // 先复制（在用户手势内，保证复制一定成功），再尝试拉起系统面板；
         // 面板被取消（AbortError）/未回调/异常都不影响「已复制」的结果。
-        doCopy(text);
+        var shot = grabMapShot(1000); // 截图须在手势内同步完成（preserveDrawingBuffer 已开启）
+        copyWithShot(shot, text, title, intro, url);
         try {
           var p = navigator.share(data);
           if (p && p.then) p.then(function () {}, function () {});
         } catch (e) { /* 分享面板异常不影响已复制的链接 */ }
         return;
       }
-      doCopy(text); // 不支持系统分享：降级复制
+      copyWithShot(grabMapShot(1000), text, title, intro, url); // 不支持系统分享：降级复制
     }
     if (btn) btn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); doShare(); });
   })();
