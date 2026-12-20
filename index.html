@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.14</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.15</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -4003,15 +4003,36 @@ function initApp() {
       rebuild();
       // 3) 用精确视野覆盖（分享时用户手动平移/缩放过的情况）
       var la = parseFloat(p.get('lat')), ln = parseFloat(p.get('lng')), z = parseFloat(p.get('z'));
-      if (!isNaN(la) && !isNaN(ln)) {
+      var hasView = !isNaN(la) && !isNaN(ln);
+      if (hasView) {
         map.setCenter(new TMap.LatLng(la, ln));
         if (!isNaN(z)) map.setZoom(z);
       }
-      // 4) 还原选中的院校：弹信息窗（不重置视野，保持上面设置的精确视野）
-      if (p.has('s')) {
+      // 3.5) 深链定位：带 q（院校名）但没有精确视野(lat/lng/z) 时，视为「从指北点击院校名称跳转」，
+      //      自动聚焦最佳匹配（s 编码优先，其次精确校名），给出 z=14 的合适大小并弹信息窗，
+      //      不再整体缩放全部模糊匹配结果。分享快照永远带 lat/lng/z，不会命中此分支；
+      //      区域/部分关键词（如「重庆」）无精确校名匹配，保持整体视图不误聚焦。
+      var autoFocused = false;
+      if (p.has('q') && !hasView) {
+        var tgt = null, sk = p.get('s');
+        if (sk) {
+          for (var i = 0; i < D.length; i++) {
+            if ((D[i].code && String(D[i].code) === sk) || D[i].name === sk) { tgt = D[i]; break; }
+          }
+        }
+        if (!tgt) {
+          var kwq = p.get('q');
+          for (var j = 0; j < D.length; j++) {
+            if (D[j].name === kwq) { tgt = D[j]; break; }
+          }
+        }
+        if (tgt) { focusUniversity(tgt); autoFocused = true; }
+      }
+      // 4) 还原选中的院校：弹信息窗（仅分享快照已精确还原视野时；深链聚焦已弹窗则跳过，避免重复）
+      if (p.has('s') && !autoFocused) {
         var key = p.get('s'), hit = null;
-        for (var i = 0; i < D.length; i++) {
-          if ((D[i].code && D[i].code === key) || D[i].name === key) { hit = D[i]; break; }
+        for (var k = 0; k < D.length; k++) {
+          if ((D[k].code && D[k].code === key) || D[k].name === key) { hit = D[k]; break; }
         }
         if (hit) { pinnedUni = hit; showInfo(hit); }
       }
