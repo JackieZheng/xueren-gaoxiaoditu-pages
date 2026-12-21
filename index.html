@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.15</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.16</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -213,12 +213,55 @@
     transition:background .2s ease,filter .2s ease}
   .share-toggle:hover{filter:brightness(1.08)}
   /* 分享结果提示（复制链接成功/失败） */
-  .share-toast{position:absolute;right:66px;top:130px;z-index:1400;background:#111827;color:#fff;
+  /* z-index 必须高于分享面板(2200)，否则面板打开后的复制/分享提示会被面板盖住 → 用户以为「点了没反应」 */
+  .share-toast{position:absolute;right:66px;top:130px;z-index:2300;background:#111827;color:#fff;
     font-size:12px;line-height:1.5;padding:8px 12px;border-radius:7px;box-shadow:0 3px 12px rgba(0,0,0,.25);
     opacity:0;visibility:hidden;transform:translateX(6px);white-space:normal;text-align:left;
     max-width:min(250px,calc(100vw - 140px));width:max-content;
     transition:opacity .2s ease,transform .2s ease,visibility .2s ease;pointer-events:none}
   .share-toast.show{opacity:1;visibility:visible;transform:translateX(0)}
+  /* 分享面板（三轨并行：图片长按保存 / 系统分享 / 文本+链接复制）
+     —— 图片走「界面内嵌真实 img」长按/右键原生保存，不依赖剪贴板，微信内置浏览器也有效；
+       文本+链接在点击手势内同步复制；系统分享按钮拉起 navigator.share。 */
+  .share-modal{position:fixed;inset:0;z-index:2200;display:flex;align-items:center;justify-content:center;
+    padding:16px;transition:opacity .18s ease,visibility .18s ease}
+  .share-modal[hidden]{display:none}
+  .share-mask{position:absolute;inset:0;background:rgba(17,24,39,.55);backdrop-filter:blur(2px)}
+  .share-card{position:relative;width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;
+    background:#fff;border-radius:16px;box-shadow:0 12px 44px rgba(0,0,0,.3);
+    padding:18px 18px 16px;display:flex;flex-direction:column;gap:12px}
+  .share-card .s-x{position:absolute;top:10px;right:10px;width:32px;height:32px;border:none;border-radius:50%;
+    background:#f3f4f6;color:#6b7280;font-size:18px;line-height:1;cursor:pointer;z-index:2;
+    display:flex;align-items:center;justify-content:center}
+  .share-card .s-x:hover{background:#e5e7eb;color:#111827}
+  .share-card .s-title{font-size:16px;font-weight:700;color:#111827;padding-right:36px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .share-shot{position:relative;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;background:#f9fafb}
+  .share-shot img{display:block;width:100%;height:auto;max-height:min(52vh,440px);object-fit:contain;
+    background:#fff;cursor:default;-webkit-user-select:none;user-select:none}
+  .share-shot .s-shot-tip{position:absolute;left:0;right:0;bottom:0;padding:20px 12px 8px;
+    background:linear-gradient(transparent,rgba(0,0,0,.55));color:#fff;font-size:12px;text-align:center;
+    pointer-events:none}
+  .share-loading{display:flex;align-items:center;justify-content:center;gap:8px;
+    min-height:150px;color:#6b7280;font-size:13px}
+  .share-loading[hidden]{display:none}
+  .share-loading .sp{width:16px;height:16px;border:2px solid #e5e7eb;border-top-color:#7c3aed;border-radius:50%;
+    animation:sp-rot .8s linear infinite}
+  @keyframes sp-rot{to{transform:rotate(360deg)}}
+  .share-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .s-btn{border:none;border-radius:10px;padding:11px 6px;font-size:13px;font-weight:600;cursor:pointer;
+    background:#f3f4f6;color:#374151;transition:background .15s ease,filter .15s ease;text-align:center}
+  .s-btn:hover:not(:disabled){filter:brightness(1.04)}
+  .s-btn:disabled{opacity:.5;cursor:not-allowed}
+  .s-btn.s-primary{background:#7c3aed;color:#fff}
+  .s-btn.s-primary:hover:not(:disabled){filter:brightness(1.08)}
+  .share-text{font-size:12px;line-height:1.7;color:#6b7280;background:#f9fafb;border-radius:10px;
+    padding:10px 12px;white-space:pre-wrap;word-break:break-all;max-height:110px;overflow:auto}
+  .share-hint{font-size:12px;color:#9ca3af;text-align:center;line-height:1.6}
+  @media (max-width:420px){
+    .share-card{padding:14px 14px 12px}
+    .share-actions{grid-template-columns:1fr}
+  }
   /* 悬停气泡提示（替代原生 title）：data-tip 属性 + 深色气泡 + 指向按钮的箭头
      ⚠️ 不要给 [data-tip] 加 position:relative —— 三个按钮已是 position:absolute，
         覆盖它会把它掉回文档流挤到左上角；绝对定位伪元素相对按钮本身定位即可。 */
@@ -252,6 +295,9 @@
   #loading .ld-title{font-size:24px;font-weight:700;color:#111827;margin-bottom:8px}
   #loading .ld-sub{font-size:13px;color:#6b7280;line-height:1.7;text-align:center}
   #loading .ld-status{font-size:13px;color:#6b7280;margin-bottom:26px;text-align:center}
+  /* 加载失败态：状态文案与百分比转红，与正常灰色加载态区分 */
+  #loading .ld-status.err{color:#dc2626;font-weight:600}
+  #loading .ld-pct.err{color:#dc2626}
   #loading .ld-bar-wrap{width:260px;height:9px;background:#e5e7eb;border-radius:99px;overflow:hidden}
   #loading .ld-bar{height:100%;width:0;background:linear-gradient(90deg,#2563eb,#0891b2);border-radius:99px;transition:width .2s ease}
   #loading .ld-pct{margin-top:12px;font-size:14px;color:#4b5563;font-variant-numeric:tabular-nums}
@@ -395,6 +441,25 @@
   </svg>
 </button>
 <div class="share-toast" id="shareToast">已复制分享链接</div>
+<div class="share-modal" id="shareModal" hidden>
+  <div class="share-mask" id="shareMask"></div>
+  <div class="share-card" role="dialog" aria-modal="true" aria-label="分享">
+    <button class="s-x" id="sClose" type="button" title="关闭">×</button>
+    <div class="s-title" id="sTitle">分享当前地图</div>
+    <div class="share-loading" id="sLoading"><span class="sp"></span>正在生成分享截图…</div>
+    <div class="share-shot" id="sShot" hidden>
+      <img id="sImg" alt="当前地图分享截图（长按或右键可保存）">
+      <div class="s-shot-tip">长按图片保存 · 电脑端右键另存</div>
+    </div>
+    <div class="share-actions">
+      <button class="s-btn s-primary" id="sShare" type="button">系统分享</button>
+      <button class="s-btn" id="sSave" type="button">保存图片</button>
+      <button class="s-btn" id="sCopy" type="button">复制内容</button>
+    </div>
+    <div class="share-text" id="sText"></div>
+    <div class="share-hint">微信里保存不了？点右上角「···」→ 用浏览器打开，即可下载图片或系统分享</div>
+  </div>
+</div>
 <button class="panel-open tip-right" id="panelOpen" type="button" data-tip="展开搜索面板" aria-label="展开搜索面板">
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round">
     <circle cx="11" cy="11" r="7"></circle><line x1="16.2" y1="16.2" x2="21" y2="21"></line>
@@ -2749,8 +2814,8 @@ var qrcode = function() {
     if (fakeTimer) { clearInterval(fakeTimer); fakeTimer = null; }
     if (startTimer) { clearTimeout(startTimer); startTimer = null; }
     setPct(100);
-    if (pct) pct.textContent = '加载失败';
-    if (sub) sub.textContent = msg || '加载失败，请检查网络后刷新页面';
+    if (pct) { pct.textContent = '加载失败'; try { pct.classList.add('err'); } catch (e) {} }
+    if (sub) { sub.textContent = msg || '加载失败，请检查网络后刷新页面'; try { sub.classList.add('err'); } catch (e) {} }
   }
   function hideLoading() {
     // 遮罩淡出（进度节奏已由 finishLoading 明确控制：94→100% 用 1200ms，100% 再保持 800ms）
@@ -4190,7 +4255,8 @@ function initApp() {
 
     // 克隆当前界面浮层（排除地图画布 / 脚本 / 加载遮罩 / 分享提示条），并同步表单控件当前值
     function buildOverlaySvg(vw, vh) {
-      var skipIds = { map: 1, loading: 1, shareToast: 1 };
+      // shareModal 必须排除：面板打开时生成的分享图若把面板自身克隆进去，会出现「图里套面板」的递归套娃
+      var skipIds = { map: 1, loading: 1, shareToast: 1, shareModal: 1 };
       function cloneLive(src) {
         if (src.nodeType === 3) return document.createTextNode(src.nodeValue);
         if (src.nodeType !== 1) return null;
@@ -4393,8 +4459,9 @@ function initApp() {
     var cache = null, building = null, autoPaused = false, sharing = false;
     var lastTouch = 0, debTimer = null;
 
-    function buildCache() {
-      if (building) return building;
+    // force=true：点击分享时强制现场重截当前窗口，避免复用后台预生成的旧视野缓存图
+    function buildCache(force) {
+      if (building && !force) return building;
       var startedAt = Date.now();
       building = Promise.resolve().then(function () {
         var vw = document.documentElement.clientWidth || window.innerWidth;
@@ -4463,17 +4530,6 @@ function initApp() {
       } catch (e) { return false; }
     }
 
-    function finishToast(mode, clip, downloaded) {
-      var copied = clip === 'image' ? '已复制截图+链接' : (clip === 'text' ? '已复制分享链接' : '复制失败，请手动复制地址栏链接');
-      var msg;
-      if (mode === 'files') msg = '已复制到剪贴板，已打开系统分享（含截图）';
-      else if (mode === 'link') msg = '截图已保存到下载 · ' + (clip === 'none' ? '内容未复制' : '已复制分享内容') + ' · 已打开系统分享';
-      else if (mode === 'cancel') msg = downloaded ? '已取消分享；截图已保存到下载' : copied;
-      else if (mode === 'download') msg = '截图已保存到下载（含二维码） · ' + (clip === 'none' ? '复制失败，请手动复制链接' : '已复制分享内容');
-      else msg = copied;
-      showToast(msg, 3200);
-    }
-
     // 读取当前筛选条件（供文案生成）
     // 地图视野与三项 UI 面板状态只进 URL 快照，不进文案
     function snapState() {
@@ -4503,100 +4559,122 @@ function initApp() {
       return parts.join(' · ') || '全国高校地图';
     }
 
-    // 剪贴板写入落定后，按「支持程度」逐级分享：
-    //   ① 支持文件分享 → 系统分享（截图 + 链接 + 文字）  ② 不支持文件 → 自动下载截图 + 系统分享（链接 + 文字）
-    //   ③ 不支持系统分享 → 自动下载截图（剪贴板已含原分享内容）
-    function launchShare(c, meta, clip) {
-      function done(mode, downloaded) { sharing = false; finishToast(mode, clip, downloaded); }
-      var fileData = null, canFiles = false;
-      var linkData = { title: meta.title, text: meta.intro, url: meta.url };
-      var canLink = false;
-      if (c.file) {
-        try {
-          fileData = { files: [c.file], title: meta.title, text: meta.text };
-          canFiles = typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare(fileData);
-        } catch (e) { canFiles = false; }
-      }
-      try {
-        canLink = typeof navigator.share === 'function' && (typeof navigator.canShare === 'function' ? navigator.canShare(linkData) : true);
-      } catch (e) { canLink = false; }
+    // ============ 分享面板：三轨并行 ============
+    // ① 图片：面板内嵌真实 <img>，长按（移动端/微信内置浏览器）或右键另存（PC）原生保存 —— 不依赖剪贴板
+    // ② 系统分享：navigator.share({title,text,url})，文字+链接作为分享备注
+    // ③ 文本+链接：点击手势内同步复制（原格式），不等截图生成
+    var modal = document.getElementById('shareModal');
+    var sMask = document.getElementById('shareMask');
+    var sClose = document.getElementById('sClose');
+    var sTitle = document.getElementById('sTitle');
+    var sLoading = document.getElementById('sLoading');
+    var sShot = document.getElementById('sShot');
+    var sImg = document.getElementById('sImg');
+    var sShare = document.getElementById('sShare');
+    var sSave = document.getElementById('sSave');
+    var sCopy = document.getElementById('sCopy');
+    var sText = document.getElementById('sText');
+    var panelCur = null;   // 面板当前内容 {meta, c}
+    var imgObjUrl = '';    // 面板图片 objectURL（替换/关闭时回收，避免泄漏）
 
-      function degrade() {
-        var dl = downloadBlob(c);
-        if (!canLink) { done('download', dl); return; }
-        try {
-          var p = navigator.share(linkData);
-          if (p && p.then) p.then(function () { done('link', dl); }, function (err) {
-            done((err && err.name === 'AbortError') ? 'cancel' : 'download', dl);
-          });
-          else done('link', dl);
-        } catch (e) { done('download', dl); }
-      }
-
-      if (canFiles) {
-        try {
-          var p = navigator.share(fileData);
-          if (p && p.then) {
-            p.then(function () { done('files', false); }, function (err) {
-              if (err && err.name === 'AbortError') { done('cancel', false); return; }
-              degrade(); // 运行时拒绝带文件分享 → 降级：下载截图 + 链接文本分享
-            });
-          } else done('files', false);
-        } catch (e) { degrade(); }
-        return;
-      }
-      degrade();
+    function releaseImgUrl() {
+      if (imgObjUrl) { try { URL.revokeObjectURL(imgObjUrl); } catch (e) {} imgObjUrl = ''; }
     }
-
-    function shareWithCache(c, meta) {
-      // 1) 剪贴板：同一手势内同步发起写入（截图 + 文本），失败逐级降级：仅截图 → 纯文本
-      var clipPromise;
-      var canImgClip = !!(c.blob && navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
-      if (canImgClip) {
-        clipPromise = new Promise(function (resolve) {
-          function toText() { copyText(meta.text).then(function (ok) { resolve(ok ? 'text' : 'none'); }); }
+    function canShareLink() {
+      try {
+        return typeof navigator.share === 'function' &&
+          (typeof navigator.canShare !== 'function' || navigator.canShare({ url: location.href }));
+      } catch (e) { return false; }
+    }
+    function panelOpen() { return !!(modal && !modal.hidden); }
+    // 填充面板内容；c 为 null 表示截图尚未生成（保持「生成中」态）
+    function showInPanel(c, meta) {
+      panelCur = { c: c, meta: meta };
+      if (sTitle) sTitle.textContent = meta.title;
+      if (sText) sText.textContent = meta.text;
+      // 不再静默 disabled：不支持 Web Share 的环境（如微信内置浏览器）也保持可点，点击时给明确提示
+      if (sShare) { sShare.disabled = false; sShare.textContent = '系统分享'; }
+      if (sSave) sSave.disabled = !(c && c.blob);
+      if (sCopy) sCopy.disabled = false;
+      if (sLoading) sLoading.hidden = !!c;
+      if (sShot && sImg) {
+        releaseImgUrl();
+        if (c && c.blob) {
           try {
-            navigator.clipboard.write([new ClipboardItem({
-              'image/png': c.blob,
-              'text/plain': new Blob([meta.text], { type: 'text/plain;charset=utf-8' })
-            })]).then(function () { resolve('image'); }, function () {
-              try {
-                navigator.clipboard.write([new ClipboardItem({ 'image/png': c.blob })])
-                  .then(function () { resolve('image'); }, toText);
-              } catch (e2) { toText(); }
-            });
-          } catch (e) { toText(); }
-        });
-      } else {
-        clipPromise = copyText(meta.text).then(function (ok) { return ok ? 'text' : 'none'; });
+            imgObjUrl = URL.createObjectURL(c.blob);
+            sImg.src = imgObjUrl;
+            sShot.hidden = false;
+          } catch (e) { imgObjUrl = ''; sShot.hidden = true; }
+        } else { sImg.removeAttribute('src'); sShot.hidden = true; }
       }
-      // 2) 等剪贴板落定后再拉起系统分享（与分享面板并行会被夺焦点打断剪贴板写入）
-      clipPromise.then(function (clip) { launchShare(c, meta, clip); });
+    }
+    function openPanel(meta) {
+      if (modal) modal.hidden = false;
+      if (sTitle) sTitle.textContent = meta.title;
+      if (sText) sText.textContent = meta.text;
+      // 重开面板先回到「生成中」态，避免残留上一次的图造成「显示旧截图」错觉
+      if (sLoading) sLoading.hidden = false;
+      if (sShot) sShot.hidden = true;
+      if (sImg) sImg.removeAttribute('src');
+    }
+    function closePanel() {
+      if (modal) modal.hidden = true;
+      panelCur = null;
+      releaseImgUrl();
     }
 
     function doShare() {
-      if (sharing) return;
+      if (panelOpen()) return; // 面板已打开 → 重复点击不再叠加
       var qs = syncUrlNow(); // 先即时同步当前状态到地址栏，保证链接是最新快照
       var url = location.origin + location.pathname + (qs ? '?' + qs : '');
       var title = document.title.replace(/ Ver:.*$/, '');
       var intro = '您的朋友分享了地图：' + buildCondLine(snapState());
       var text = title + '\n' + intro + '\n打开链接即可查看分享的地图：\n' + url;
       var meta = { url: url, title: title, intro: intro, text: text };
-      var c = (cache && cache.url === url) ? cache : null;
-      if (c) { sharing = true; shareWithCache(c, meta); return; }
-      // 还没有现成分享图（首屏刚加载 / 交互后状态刚变）：现生成一张再继续
-      sharing = true;
-      showToast('正在生成分享截图…', 8000);
-      buildCache().then(function (cc) {
-        if (!cc) {
-          copyText(text).then(function (ok) { sharing = false; finishToast('copy', ok ? 'text' : 'none', false); });
-          return;
-        }
-        shareWithCache(cc, meta);
-      }, function () {
-        copyText(text).then(function (ok) { sharing = false; finishToast('copy', ok ? 'text' : 'none', false); });
-      });
+      // 第③轨：文本+链接必须在点击手势内同步发起 —— 微信等内置浏览器只认手势内的复制
+      copyText(text);
+      // 面板先占位（截图生成中），生成完再填图；面板是独立模态层，不会打断上面的复制
+      openPanel(meta);
+      // 强制现场重截当前窗口视野（force=true），不复用后台预生成的旧视野缓存图 —— 
+      // 用户缩放/平移后立即分享时，旧缓存还是上一次视野，会让截图与当前窗口不一致
+      buildCache(true).then(function (cc) { showInPanel(cc || null, meta); }, function () { showInPanel(null, meta); });
     }
+    // 第②轨：系统分享（文字+链接作备注）
+    if (sShare) sShare.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (!panelCur) return;
+      var m = panelCur.meta;
+      // 不支持 Web Share（微信内置浏览器 / 部分 PC 浏览器）→ 明确提示替代方案，而非静默无反应
+      if (!canShareLink()) {
+        showToast('当前浏览器不支持系统分享，请用「复制内容」或长按图片保存', 3600);
+        return;
+      }
+      showToast('正在打开系统分享…', 3000);
+      try {
+        var p = navigator.share({ title: m.title, text: m.text, url: m.url });
+        if (p && p.then) p.then(function () { closePanel(); showToast('已打开系统分享', 2200); }, function (err) {
+          if (err && err.name === 'AbortError') { showToast('已取消分享，可用「复制内容」', 2400); return; }
+          showToast('分享失败，可改用「复制内容」', 2600);
+        });
+      } catch (e2) { showToast('分享失败，可改用「复制内容」', 2600); }
+    });
+    // 第①轨兜底：直接下载（PC / 移动端浏览器）；微信内会被拦截，故面板同时保留长按保存
+    if (sSave) sSave.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (!panelCur || !panelCur.c || !panelCur.c.blob) return;
+      showToast(downloadBlob(panelCur.c) ? '图片已开始下载' : '下载失败，请长按图片保存', 2600);
+    });
+    // 第③轨：面板内再次复制（供微信等不支持系统分享的端使用）
+    if (sCopy) sCopy.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (!panelCur) return;
+      copyText(panelCur.meta.text).then(function (ok) {
+        showToast(ok ? '已复制分享内容（文字+链接）' : '复制失败，请手动复制地址栏链接', 2600);
+      });
+    });
+    if (sClose) sClose.addEventListener('click', function (e) { e.preventDefault(); closePanel(); });
+    if (sMask) sMask.addEventListener('click', function (e) { e.preventDefault(); closePanel(); });
+    try { document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && panelOpen()) closePanel(); }); } catch (e) {}
     if (btn) btn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); doShare(); });
 
     // 测试/调试钩子：手动触发生成、查看缓存、开关后台预生成
