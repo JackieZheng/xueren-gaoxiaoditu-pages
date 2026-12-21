@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.18</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.19</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -4562,7 +4562,13 @@ function initApp() {
     }
 
     // ============ 整窗截图：地图画布快照 + 当前界面浮层 + 二维码信息卡 ============
-    var SHARE_FILE_NAME = '中国高校地图-分享.png';
+    // 保存/分享文件名：默认用完整当前网页标题（动态标题 + 站点标题 + 版本），过滤文件名非法字符
+    function shareFileName() {
+      var t = String(document.title || '中国高校地图')
+        .replace(/:/g, '：').replace(/[\\/*?"<>|\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!t) t = '中国高校地图';
+      return t.slice(0, 120) + '.png';
+    }
 
     function mapCanvasEl() {
       var cvs = document.querySelectorAll('#map canvas');
@@ -4896,7 +4902,7 @@ function initApp() {
           return canvasToBlob(full).then(function (blob) {
             if (!blob) throw new Error('blob failed');
             var file = null;
-            try { file = new File([blob], SHARE_FILE_NAME, { type: 'image/png' }); } catch (e) {}
+            try { file = new File([blob], shareFileName(), { type: 'image/png' }); } catch (e) {}
             cache = { url: url, title: title, intro: intro, text: text, blob: blob, file: file, at: Date.now() };
             return cache;
           });
@@ -4933,7 +4939,7 @@ function initApp() {
     function downloadBlob(c) {
       try {
         var a = document.createElement('a');
-        a.download = SHARE_FILE_NAME;
+        a.download = shareFileName();
         a.style.display = 'none';
         var u = URL.createObjectURL(c.blob);
         a.href = u;
