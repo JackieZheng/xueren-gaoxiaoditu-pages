@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.17</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.18</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -89,6 +89,8 @@
   #kwClear:hover{background:#d1d5db;color:#111827}
   /* 下拉框清空按钮：与 #kwClear 同风格，位于右侧箭头左侧，仅非默认选项时显示 */
   .dd select{padding-right:44px}
+  .dd.disabled{opacity:.5}
+  .dd.disabled select{cursor:not-allowed}
   .selClear{position:absolute;right:24px;top:50%;transform:translateY(-50%);
     width:18px;height:18px;line-height:16px;text-align:center;border:none;
     background:#e5e7eb;color:#6b7280;border-radius:50%;font-size:13px;cursor:pointer;
@@ -170,6 +172,20 @@
   /* 隐藏腾讯地图默认缩放按钮（罗盘保留） */
   .tmap-zoom-control{display:none!important}
   .dist-title{font-size:13px;font-weight:600;color:#111827;margin-bottom:6px}
+  /* 省份选择器：标题下方一行下拉 + 当前省统计 */
+  .dist-prov-row{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+  .dist-prov-row label{font-size:11px;color:#6b7280;white-space:nowrap}
+  .dist-prov-row select{flex:1;min-width:0;font-size:12px;padding:4px 6px;border:1px solid #d1d5db;
+    border-radius:6px;background:#fff;color:#111827;cursor:pointer;outline:none}
+  .dist-prov-row select:focus{border-color:#0891b2;box-shadow:0 0 0 2px rgba(8,145,178,.15)}
+  .dist-prov-stat{font-size:10px;color:#9ca3af;margin:-2px 0 4px}
+  /* 行政区标题：纯文本一句话，字号一致、单行不换行，字号按屏幕可用宽度自适应 */
+  .district-title{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:900;
+    display:block;white-space:nowrap;overflow:hidden;text-align:center;
+    padding:8px 20px;border-radius:99px;background:rgba(255,255,255,.93);
+    border:1px solid rgba(37,99,235,.22);box-shadow:0 6px 20px rgba(15,23,42,.13);
+    color:#1d4ed8;font-weight:700;font-size:24px;letter-spacing:.5px;pointer-events:none}
+  .dist-empty{font-size:12px;color:#9ca3af;padding:14px 4px;text-align:center}
   .dist-body{max-height:300px;overflow-y:auto;margin-top:2px}
   #distList{list-style:none;margin:0;padding:0}
   #distList li{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:12px}
@@ -423,6 +439,11 @@
 <div class="dist-panel" id="distPanel">
   <button class="dist-panel-close" id="distClose" type="button" title="关闭城市分布">×</button>
   <div class="dist-title">城市分布（985 / 211 / 双一流）</div>
+  <div class="dist-prov-row">
+    <label for="distProv">省份</label>
+    <select id="distProv" aria-label="按省份筛选城市"><option value="">全国</option></select>
+  </div>
+  <div class="dist-prov-stat" id="distProvStat"></div>
   <div class="dist-body"><ul id="distList"></ul>
     <div class="dist-note">点击城市查看该地院校与城市简介；统计基于已定位院校。</div>
   </div>
@@ -443,6 +464,7 @@
   </svg>
 </button>
 <div class="share-toast" id="shareToast">已复制分享链接</div>
+<div class="district-title" id="districtTitle">全国高校分布图</div>
 <div class="share-modal" id="shareModal" hidden>
   <div class="share-mask" id="shareMask"></div>
   <div class="share-card" role="dialog" aria-modal="true" aria-label="分享">
@@ -2914,6 +2936,20 @@ var qrcode = function() {
       if (typeof window.__UNI__ === 'undefined') { fail(); return; }
     } catch (e) { fail(); return; }
     realPct = 70; dataReady = true; // 数据就绪，真实数据段终点 70%
+    // 行政区边界数据异步加载（可选，失败降级为无高亮，不阻塞主流程）
+    try {
+      var g = document.createElement('script');
+      g.src = 'district_geo.js'; // 省级边界 + 城市→省索引；市级边界按省分包按需加载
+      g.onload = function () {
+        try { if (window.__gxGeoFlush) window.__gxGeoFlush(); } catch (e) {}
+        try {
+          var sel = document.getElementById('distProv');
+          if (sel && sel.value && window.__gxDistrict && window.__gxDistrict.part) window.__gxDistrict.part(sel.value);
+        } catch (e) {}
+      };
+      g.onerror = function () { window.__DISTRICT_GEO__ = { provinces: {}, cityProv: {}, provPart: {} }; try { if (window.__gxGeoFlush) window.__gxGeoFlush(); } catch (e) {} };
+      document.head.appendChild(g);
+    } catch (e) { window.__DISTRICT_GEO__ = { provinces: {}, cityProv: {}, provPart: {} }; try { if (window.__gxGeoFlush) window.__gxGeoFlush(); } catch (e2) {} }
     if (fakeDone) setPct(70);
     beginWaitStage();
   };
@@ -2924,6 +2960,8 @@ var qrcode = function() {
 function initApp() {
   var D = window.__UNI__.universities;
   var meta = window.__UNI__.meta;
+  // 网页基础标题（含注入的 Ver 版本号）：动态标题始终加在其前面
+  var PAGE_BASE_TITLE = document.title;
 
   // ---------- 本地偏好：记住搜索面板/院校面板/名字标签最后显示状态（localStorage） ----------
   function getPref(k, d) {
@@ -3003,6 +3041,149 @@ function initApp() {
     center: new TMap.LatLng(35.86, 104.19),
   });
   try { window.__gxMap = map; } catch (e) {} // 分享截图时用于触发地图重绘（不改变视野）
+
+  // ===== 行政区高亮图层（选省/选市后画边界并自适应视野）=====
+  var districtLayer = null; // TMap.MultiPolygon，zIndex=1 置于院校标记之下
+  var DISTRICT_FIT = true;  // 选区后是否自适应视野到行政区（默认开启）
+  // rings: [[ [lng,lat], ... ], ...]，每个环一个多边形；fill 半透明、描边高亮
+  function highlightDistrict(rings, fit) {
+    if (!rings || !rings.length) return false;
+    try {
+      var geos = [], allLat = [], allLng = [];
+      for (var i = 0; i < rings.length; i++) {
+        var ring = rings[i];
+        if (!ring || ring.length < 3) continue;
+        var path = [];
+        for (var j = 0; j < ring.length; j++) {
+          var lng = ring[j][0], lat = ring[j][1];
+          path.push(new TMap.LatLng(lat, lng));
+          allLat.push(lat); allLng.push(lng);
+        }
+        geos.push({ id: 'd' + i, styleId: 'district', paths: path });
+      }
+      if (!geos.length) return false;
+      if (!districtLayer) {
+        districtLayer = new TMap.MultiPolygon({
+          map: map, zIndex: 1,
+          styles: {
+            district: new TMap.PolygonStyle({
+              color: 'rgba(37,99,235,0.10)', showBorder: true,
+              borderColor: '#2563eb', borderWidth: 2
+            })
+          },
+          geometries: []
+        });
+      }
+      districtLayer.setGeometries(geos);
+      if (fit !== false && DISTRICT_FIT && allLat.length) {
+        var sw = new TMap.LatLng(Math.min.apply(null, allLat), Math.min.apply(null, allLng));
+        var ne = new TMap.LatLng(Math.max.apply(null, allLat), Math.max.apply(null, allLng));
+        map.fitBounds(new TMap.LatLngBounds(sw, ne), { padding: 40 });
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+  function clearDistrict() {
+    if (districtLayer) { try { districtLayer.setGeometries([]); } catch (e) {} }
+  }
+  // 省级边界数据（district_geo.js）异步加载：未就绪时排队，加载完成后统一执行，避免早点击无高亮
+  var geoQueue = [];
+  function whenGeo(cb) {
+    var g = window.__DISTRICT_GEO__;
+    if (g && g.provinces && Object.keys(g.provinces).length) { cb(); return; }
+    geoQueue.push(cb);
+  }
+  function flushGeoQueue() {
+    var q = geoQueue; geoQueue = [];
+    q.forEach(function (f) { try { f(); } catch (e) {} });
+    try { updateDistrictTitle(); } catch (e) {}
+  }
+  // 边界数据加载在外部加载器作用域完成，通过全局钩子回调排队任务（避免跨作用域引用失败）
+  try { window.__gxGeoFlush = flushGeoQueue; } catch (e) {}
+  // 按省名（简称，如「河南」）取省级边界 rings
+  function provRings(name) {
+    var g = window.__DISTRICT_GEO__;
+    if (!g || !g.provinces) return null;
+    var p = g.provinces[name];
+    return p && p.rings ? p.rings : null;
+  }
+  // 城市名归一：支持全名（成都市）与简称（成都），返回 cityProv 的键
+  function cityFullName(q) {
+    var g = window.__DISTRICT_GEO__;
+    var cp = g && g.cityProv;
+    if (!cp || !q) return '';
+    if (cp[q]) return q;
+    var keys = Object.keys(cp);
+    for (var i = 0; i < keys.length; i++) {
+      var core = keys[i].replace(/(市|地区|自治州|盟)$/, '');
+      if (core === q) return keys[i];
+    }
+    return '';
+  }
+  // 市级边界按省分包按需加载：省级数据首屏加载，选省/点城市时才取对应省包
+  var provPartState = {}; // 省简称 -> loading/ok/fail
+  var provPartWait = {};  // 加载中时排队回调，避免快速切省/点城市丢失高亮
+  function ensureProvPart(prov, cb) {
+    var parts = window.__DISTRICT_PARTS__ = window.__DISTRICT_PARTS__ || {};
+    if (prov && parts[prov]) { if (cb) cb(true); return; }
+    var meta = window.__DISTRICT_GEO__;
+    var code = prov && meta && meta.provPart && meta.provPart[prov];
+    if (!code || provPartState[prov] === 'fail') { if (cb) cb(false); return; }
+    if (cb) (provPartWait[prov] = provPartWait[prov] || []).push(cb);
+    if (provPartState[prov] === 'loading') return;
+    provPartState[prov] = 'loading';
+    var s = document.createElement('script');
+    s.src = 'district_geo/' + code + '.js';
+    function fin(ok) {
+      provPartState[prov] = ok ? 'ok' : 'fail';
+      var q = provPartWait[prov] || []; provPartWait[prov] = [];
+      q.forEach(function (f) { try { f(ok); } catch (e) {} });
+      try { s.parentNode.removeChild(s); } catch (e) {}
+    }
+    s.onload = function () { fin(!!parts[prov]); };
+    s.onerror = function () { fin(false); };
+    try { document.head.appendChild(s); } catch (e) { fin(false); }
+  }
+  // 按城市全名（如「成都市」）取市边界 rings，返回 {prov, rings}；
+  // 对应省包未加载时返回 null，并通过 cb 在加载完成后回传结果（视图不阻塞）
+  function cityRings(cityFull, cb) {
+    var meta = window.__DISTRICT_GEO__;
+    var prov = meta && meta.cityProv && meta.cityProv[cityFull];
+    if (!prov) {
+      // 直辖市（北京/天津/上海/重庆）：市级即省级，直接用省界
+      var base = String(cityFull || '').replace(/市$/, '');
+      var pm = meta && meta.provinces && meta.provinces[base];
+      if (pm && pm.rings) return { prov: base, rings: pm.rings, muni: true };
+      return null;
+    }
+    var parts = window.__DISTRICT_PARTS__;
+    var c = parts && parts[prov] && parts[prov][cityFull];
+    if (c && c.rings) return { prov: prov, rings: c.rings };
+    if (cb) ensureProvPart(prov, function (ok) {
+      var c2 = ok && window.__DISTRICT_PARTS__[prov][cityFull];
+      if (c2 && c2.rings) cb({ prov: prov, rings: c2.rings });
+    });
+    return null;
+  }
+  // 统一入口：等省级边界数据就绪后再画；fit 默认 true（自适应视野到行政区）
+  function highlightProv(pv, fit) {
+    whenGeo(function () {
+      var r = provRings(pv);
+      if (r) highlightDistrict(r, fit !== false);
+      else clearDistrict();
+      ensureProvPart(pv); // 预加载该省市级边界包，之后点城市可直接命中
+    });
+  }
+  function highlightCity(city, fit) {
+    whenGeo(function () {
+      var f = fit !== false;
+      var cr = cityRings(city, function (res) {
+        if (res && res.rings) highlightDistrict(res.rings, f);
+      });
+      if (cr) highlightDistrict(cr.rings, f);
+    });
+  }
+  try { window.__gxDistrict = { highlight: highlightDistrict, clear: clearDistrict, prov: provRings, city: cityRings, part: ensureProvPart, hprov: highlightProv, hcity: highlightCity, cityFull: cityFullName }; } catch (e) {}
   // 地图平移/缩放后同步视野到 URL（防抖，避免拖拽过程中频繁写 history）
   try {
     map.on('pan', function () { syncUrl(); });
@@ -3509,6 +3690,82 @@ function initApp() {
     return out;
   }
 
+  var distProvFilter = ''; // 城市面板省份选择：'' = 全国；否则只显示该省院校（provOf 见下方定义）
+
+  // ===== 地图标题：默认「全国高校分布图」，选行政区/条件后动态生成，单行且字号自适应 =====
+  function fitDistrictTitle() {
+    var el = document.getElementById('districtTitle');
+    if (!el) return;
+    var vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+    // 宽屏避开左右面板（各约 250px），窄屏占满可用宽度
+    var avail = vw <= 700 ? vw - 28 : Math.max(240, vw - 560);
+    el.style.maxWidth = avail + 'px';
+    var fs = vw <= 700 ? 17 : 24;
+    el.style.fontSize = fs + 'px';
+    var w = el.scrollWidth;
+    if (w > avail) {
+      fs = Math.max(10, Math.floor(fs * avail / w * 0.96));
+      el.style.fontSize = fs + 'px';
+      if (el.scrollWidth > avail) el.style.fontSize = Math.max(9, fs - 1) + 'px';
+    }
+  }
+  function districtLabel() {
+    var sel = document.getElementById('distProv');
+    var pv = sel ? sel.value : '';
+    var geo = window.__DISTRICT_GEO__;
+    var li = document.querySelector('#distList li.sel');
+    if (li && pv) return li.getAttribute('data-city'); // 选省后点选了具体城市
+    function provFull(name) {
+      var p = geo && geo.provinces && geo.provinces[name];
+      return (p && p.fullname) || name;              // 河南省 / 北京市 / 内蒙古自治区…
+    }
+    if (pv) return provFull(pv);
+    var kwEl = document.getElementById('kw');
+    var q = (kwEl ? kwEl.value : '').trim();
+    var pm = provMatchKw(q);
+    if (pm) return provFull(pm);
+    if (q && REGION_RE.test(q)) return q;
+    if (li) return li.getAttribute('data-city');
+    var cf = cityFullName(q);
+    if (cf) return cf;
+    return '全国';
+  }
+  function catLabel(c) { return c === 'military' ? '军校' : (c === 'police' ? '警校' : c); }
+  function updateDistrictTitle() {
+    var el = document.getElementById('districtTitle');
+    if (!el) return;
+    var kwEl = document.getElementById('kw');
+    var q = (kwEl ? kwEl.value : '').trim();
+    var dl = districtLabel();
+    // 非行政区关键词（校名/随意关键词）：标题恢复默认「全国高校分布图」，不再拼接关键词与条件
+    if (q && dl === '全国' && !provMatchKw(q) && !REGION_RE.test(q) && !cityFullName(q)) {
+      applyDistrictTitle(el, '全国高校分布图');
+      return;
+    }
+    var conds = [];
+    var lv = document.getElementById('lv'), tier = document.getElementById('tier');
+    if (lv && lv.value && lv.value !== 'all') conds.push(lv.value);
+    if (tier && tier.value && tier.value !== 'all') conds.push(tier.value);
+    getCatSel().slice(0, 2).forEach(function (c) { conds.push(catLabel(c)); });
+    if (q && q !== dl && dl.indexOf(q) < 0 && !provMatchKw(q) && !REGION_RE.test(q)) conds.push(q);
+    conds = conds.filter(function (c, i, a) { return c && a.indexOf(c) === i; }).slice(0, 4);
+    // 纯文本一句话：无标签样式、无空格、字号一致；军校/警校出现时省略「高校」避免语义重复
+    var hasMilPol = conds.indexOf('军校') >= 0 || conds.indexOf('警校') >= 0;
+    applyDistrictTitle(el, dl + conds.join('') + (hasMilPol ? '分布图' : '高校分布图'));
+  }
+  // 写入页面内动态标题，并同步到网页标题（分享时网页标题随之变化）与分享 meta
+  function applyDistrictTitle(el, text) {
+    el.textContent = text;
+    fitDistrictTitle();
+    try {
+      document.title = PAGE_BASE_TITLE ? (text + ' · ' + PAGE_BASE_TITLE) : text;
+      var og = document.querySelector('meta[property="og:title"]');
+      if (og) og.setAttribute('content', text + ' · 中国高校地图 · 雪人老师 · 高报专用地图');
+      var tw = document.querySelector('meta[name="twitter:title"]');
+      if (tw) tw.setAttribute('content', text + ' · 中国高校地图 · 雪人老师 · 高报专用地图');
+    } catch (e) {}
+  }
+
   function rebuild() {
     closeInfo();
     var kw = document.getElementById('kw').value.trim();
@@ -3518,6 +3775,8 @@ function initApp() {
     // 先按层次/办学性质/院校类别过滤出基础集（不含关键词）
     var base = D.filter(function (u) {
       if (!u.hasCoord) return false;
+      // 省份过滤：城市面板选省后，地图只显示该省院校
+      if (distProvFilter && provOf(u) !== distProvFilter) return false;
       if (lv !== 'all' && u.level !== lv) return false;
       if (tier !== 'all') {
         if (tier === '公办' || tier === '民办') {
@@ -3529,8 +3788,12 @@ function initApp() {
       return true;
     });
     var list;
+    var provKw = provMatchKw(kw); // 省份名联动：搜索框输入「河南/河南省」时按省份精确过滤
     if (!kw) {
       list = base;
+    } else if (provKw) {
+      // 省份检索：与省份下拉共用 provOf 规则，避免省份名被误当校名做子序列匹配
+      list = base.filter(function (u) { return provOf(u) === provKw; });
     } else if (REGION_RE.test(kw)) {
       // 城市/地区关键字按城市字段检索（保持原行为）
       list = base.filter(function (u) { return u.city.indexOf(kw) >= 0; });
@@ -3564,6 +3827,7 @@ function initApp() {
     if (list.length === 1) focusUniversity(list[0]);
     else if (list.length > 1) fitResults(list);
     syncUrl();
+    updateDistrictTitle();
     return list;
   }
 
@@ -3674,8 +3938,20 @@ function initApp() {
     map.setZoom(zoom);
   }
 
-  // 反向联动：搜索框输入城市名时，高亮右侧城市分布列表对应项并显示城市卡片
+  // 反向联动：搜索框输入省份名时同步省份下拉；输入城市名时高亮城市列表对应项并显示城市卡片
   function syncDistSelect(kw) {
+    // 省份双向联动：搜索框是省份名 → 省份下拉选中并设省份过滤；否则清除省份过滤
+    // （必须在 rebuild 前同步，否则「旧省 + 新省」双重过滤会得到空结果）
+    var pm = provMatchKw(kw);
+    var psel = document.getElementById('distProv');
+    if (psel && psel.value !== pm) {
+      psel.value = pm;
+      distProvFilter = pm;
+      buildDist(); // 省份变化 → 城市列表重算
+      // 行政区高亮跟随省份联动：省名→画省界；非省名（校名/城市/清空）→清除旧高亮
+      if (pm) highlightProv(pm);
+      else clearDistrict();
+    }
     var ul = document.getElementById('distList');
     var matched = null;
     if (kw && kw.length >= 2) {
@@ -3688,7 +3964,9 @@ function initApp() {
     if (matched) {
       matched.classList.add('sel');
       try { matched.scrollIntoView({ block: 'nearest' }); } catch (e) {}
-      showCityCard(matched.getAttribute('data-city'));
+      var mc = matched.getAttribute('data-city');
+      showCityCard(mc);
+      highlightCity(mc, false); // 输入联想不高亮视野跳转，避免打断输入
     }
   }
 
@@ -3697,18 +3975,18 @@ function initApp() {
   function syncClear() { kwClear.style.display = kwInput.value ? 'block' : 'none'; }
   kwInput.addEventListener('input', function () {
     syncClear();
+    syncDistSelect(kwInput.value.trim()); // 先同步省份/城市联动状态，再 rebuild，避免双重过滤
     rebuild();
-    syncDistSelect(kwInput.value.trim());
   });
   kwClear.addEventListener('click', function () {
     kwInput.value = '';
     syncClear();
-    rebuild();
     syncDistSelect('');
+    rebuild();
     kwInput.focus();
   });
   document.getElementById('lv').addEventListener('change', function () { syncSelClear(); rebuild(); });
-  document.getElementById('tier').addEventListener('change', function () { syncSelClear(); rebuild(); });
+  document.getElementById('tier').addEventListener('change', function () { syncLvDisable(); syncSelClear(); rebuild(); });
   // 下拉框清空按钮：非默认选项时显示，点击恢复默认（'all'）并重建地图
   var lvSel = document.getElementById('lv');
   var tierSel = document.getElementById('tier');
@@ -3717,6 +3995,23 @@ function initApp() {
   function syncSelClear() {
     lvClear.style.display = lvSel.value !== 'all' ? 'block' : 'none';
     tierClear.style.display = tierSel.value !== 'all' ? 'block' : 'none';
+  }
+  // C9/985/211/双一流 均为本科院校：选中时禁用「办学层次」并把其值归为全部，避免「本科/专科」与院校层次矛盾
+  var TIER_UG_ONLY = { 'C9': 1, '985': 1, '211': 1, '双一流': 1 };
+  function syncLvDisable() {
+    var lock = !!TIER_UG_ONLY[tierSel.value];
+    var wrap = lvSel.parentNode;
+    if (lock) {
+      if (lvSel.value !== 'all') { lvSel.value = 'all'; syncDdHighlight(lvSel); }
+      lvSel.disabled = true;
+      lvSel.title = 'C9/985/211/双一流 均为本科院校，无需再选办学层次';
+      if (wrap) { wrap.classList.add('disabled'); wrap.classList.remove('open'); }
+    } else {
+      lvSel.disabled = false;
+      lvSel.title = '';
+      if (wrap) wrap.classList.remove('disabled');
+    }
+    syncSelClear();
   }
   // 同步自定义下拉菜单的选中高亮：按 select 当前值给对应 .dd-opt 加 .sel
   // （清除按钮/URL 还原直接改 select.value 不走菜单点击路径，须手动同步高亮）
@@ -3729,6 +4024,7 @@ function initApp() {
   }
   function resetSelect(sel, clearBtn) {
     sel.value = 'all';
+    syncLvDisable();
     syncSelClear();
     syncDdHighlight(sel); // 恢复默认时把菜单高亮同步回「全部」
     rebuild();
@@ -3738,7 +4034,7 @@ function initApp() {
   }
   lvClear.addEventListener('click', function () { resetSelect(lvSel, lvClear); });
   tierClear.addEventListener('click', function () { resetSelect(tierSel, tierClear); });
-  syncSelClear();
+  syncLvDisable();
   document.getElementById('showCampus').addEventListener('change', function () { rebuild(); });
   // 院校类别胶囊（军校/警校）：多选并存，点击切换选中态后重建地图
   Array.prototype.forEach.call(document.querySelectorAll('.cat-pill'), function (pill) {
@@ -3780,9 +4076,10 @@ function initApp() {
     }
     buildItems();
     // 阻止浏览器原生下拉弹出（mousedown 是打开原生下拉的时机）
-    sel.addEventListener('mousedown', function (e) { e.preventDefault(); });
-    // 点击触发器：关闭其它、切换本菜单
+    sel.addEventListener('mousedown', function (e) { if (!sel.disabled) e.preventDefault(); });
+    // 点击触发器：关闭其它、切换本菜单（禁用时不可展开）
     sel.addEventListener('click', function (e) {
+      if (sel.disabled) return;
       e.stopPropagation();
       closeAll(wrap);
       var opening = !wrap.classList.contains('open');
@@ -3796,6 +4093,7 @@ function initApp() {
     menu.addEventListener('click', function (e) {
       var opt = e.target;
       if (!opt || !opt.classList || !opt.classList.contains('dd-opt')) return;
+      if (sel.disabled) return;
       e.stopPropagation();
       var v = opt.getAttribute('data-value');
       if (v !== null && sel.value !== v) sel.value = v;
@@ -3819,25 +4117,92 @@ function initApp() {
     }
   });
 
-  // 城市分布表：基于全部已定位院校（不受筛选影响），按城市统计各层次数量
-  function buildDist() {
-    var byCity = {};
+  // 省份行政区划码（高校代码第 3-4 位 = 院校所在省级行政区，教育部院校代码规则）
+  var PROV_CODE = {
+    '11': '北京', '12': '天津', '13': '河北', '14': '山西', '15': '内蒙古',
+    '21': '辽宁', '22': '吉林', '23': '黑龙江', '31': '上海', '32': '江苏',
+    '33': '浙江', '34': '安徽', '35': '福建', '36': '江西', '37': '山东',
+    '41': '河南', '42': '湖北', '43': '湖南', '44': '广东', '45': '广西',
+    '46': '海南', '50': '重庆', '51': '四川', '52': '贵州', '53': '云南',
+    '54': '西藏', '61': '陕西', '62': '甘肃', '63': '青海', '64': '宁夏', '65': '新疆'
+  };
+  // 军队院校补录无高校代码，按所在城市归属省份兜底（已逐个核对所在城市）
+  var MIL_CITY_PROV = {
+    '长沙市': '湖南', '南京市': '江苏', '合肥市': '安徽', '南昌市': '江西', '北京市': '北京',
+    '武汉市': '湖北', '大连市': '辽宁', '青岛市': '山东', '烟台市': '山东', '西安市': '陕西',
+    '长春市': '吉林', '郑州市': '河南', '重庆市': '重庆', '成都市': '四川', '上海市': '上海'
+  };
+  // 迁址/飞地院校覆盖：代码省份码与实际办学城市不一致，按用户口径「实际所在城市」归属。
+  // 三校均有数据互证（城市内其他院校代码省份码为多数派，且官方办学地明确）：
+  //   吉利学院→四川（成都，2020 迁址）、河北工业大学→天津（天津办学）、西藏民族大学→陕西（咸阳办学）
+  var PROV_OVERRIDE = { '吉利学院': '四川', '河北工业大学': '天津', '西藏民族大学': '陕西' };
+  // 院校所属省份：迁址覆盖优先 → 代码省份码 → 军队院校按城市兜底
+  function provOf(u) {
+    if (PROV_OVERRIDE[u.name]) return PROV_OVERRIDE[u.name];
+    var code = u.code || '';
+    if (code.length === 10 && PROV_CODE[code.substring(2, 4)]) return PROV_CODE[code.substring(2, 4)];
+    return MIL_CITY_PROV[u.city] || '';
+  }
+  // 搜索词是否为省级行政区名（精确省名 or 带「省/市/自治区」后缀），返回规范省名，否则 ''
+  // 用途：与城市检索对称，让省份也能通过搜索框联动（选省→写入搜索框→rebuild 按省过滤）。
+  // 不能让省份名走校名子序列匹配——「河南」匹配不到「郑州大学」，必须按 provOf 精确过滤。
+  var PROV_NAME_SET = {};
+  Object.keys(PROV_CODE).forEach(function (k) { PROV_NAME_SET[PROV_CODE[k]] = 1; });
+  function provMatchKw(kw) {
+    if (!kw) return '';
+    var s = String(kw).trim();
+    if (PROV_NAME_SET[s]) return s;
+    var stripped = s.replace(/(特别行政区|维吾尔自治区|壮族自治区|回族自治区|自治区|省|市)$/, '');
+    return PROV_NAME_SET[stripped] ? stripped : '';
+  }
+  // 省份下拉选项（按院校数降序，数据驱动，只列出有已定位院校的省）
+  function fillProvSelect() {
+    var sel = document.getElementById('distProv');
+    if (!sel) return;
+    var counts = {};
     D.forEach(function (u) {
       if (!u.hasCoord) return;
+      var p = provOf(u);
+      if (p) counts[p] = (counts[p] || 0) + 1;
+    });
+    var provs = Object.keys(counts).sort(function (a, b) { return (counts[b] - counts[a]) || a.localeCompare(b, 'zh'); });
+    var keep = sel.value || '';
+    var html = '<option value="">全国</option>';
+    provs.forEach(function (p) { html += '<option value="' + p + '">' + p + '（' + counts[p] + '）</option>'; });
+    sel.innerHTML = html;
+    // 保留原选择（若仍有效）
+    sel.value = keep;
+  }
+
+  // 城市分布表：基于全部已定位院校（不受左侧筛选影响），按城市统计各层次数量；可按省份过滤
+  function buildDist() {
+    var prov = document.getElementById('distProv') ? document.getElementById('distProv').value : '';
+    var byCity = {};
+    var provTotal = 0, provCities = {};
+    D.forEach(function (u) {
+      if (!u.hasCoord) return;
+      if (prov && provOf(u) !== prov) return; // 按省份过滤
       var c = u.city || '未知';
       if (!byCity[c]) byCity[c] = { n: 0, c9: 0, e985: 0, e211: 0, syl: 0 };
-      var b = byCity[c]; b.n++;
+      var b = byCity[c]; b.n++; provTotal++; provCities[c] = 1;
       var t = u.tiers || [];
       if (t.indexOf('C9') >= 0) b.c9++;
       if (t.indexOf('985') >= 0) b.e985++;
       if (t.indexOf('211') >= 0) b.e211++;
       if (t.indexOf('双一流') >= 0) b.syl++;
     });
+    // 统计行：选省后显示「X 市 · Y 所院校」
+    var stat = document.getElementById('distProvStat');
+    if (stat) stat.textContent = prov ? (prov + ' · ' + Object.keys(provCities).length + ' 市 · ' + provTotal + ' 所院校') : '';
     var rows = Object.keys(byCity).map(function (c) { return { c: c, b: byCity[c] }; });
     // 先按双一流数量、再按总数排序
     rows.sort(function (a, b) { return (b.b.syl - a.b.syl) || (b.b.n - a.b.n); });
     var max = rows.length ? rows[0].b.n : 1;
     var ul = document.getElementById('distList');
+    if (!rows.length) {
+      ul.innerHTML = '<li class="dist-empty">该省暂无已定位院校</li>';
+      return;
+    }
     ul.innerHTML = rows.map(function (r, i) {
       var w = Math.max(2, Math.round(46 * r.b.n / max));
       // 分类名用徽章同款颜色区分：C9 紫 / 985 红 / 211 蓝 / 双一流 青
@@ -3860,11 +4225,30 @@ function initApp() {
         li.classList.add('sel');
         rebuild();
         showCityCard(city);
+        // 行政区高亮：画市界并自适应视野；省包未加载时等加载完成后直接画市界（不再先画省界）
+        highlightCity(city, true);
         // 移动端/窄屏/竖屏：点击城市后收起院校面板，避免遮挡地图
         if (isMobileish()) closeDistPanel();
       });
     });
   }
+  // 省份下拉变化：地图只显示该省院校 + 城市列表只列该省城市（纯前端过滤，不写 URL 快照）
+  var distProvSel = document.getElementById('distProv');
+  if (distProvSel) distProvSel.addEventListener('change', function () {
+    var pv = distProvSel.value; // ''=全部省份
+    distProvFilter = pv;
+    // 与城市点击一致：把省份名联动写入搜索框，输入框即时反映当前的省份筛选
+    var kw = document.getElementById('kw');
+    if (kw) { kw.value = pv; syncClear(); }
+    // 切省时清掉旧的城市高亮与城市卡片，避免残留上一个省的城市选中态
+    document.getElementById('cityCard').classList.remove('show');
+    rebuild();   // 地图标记按新省份重绘（kw=省名命中省份检索分支）
+    buildDist(); // 城市列表按新省份重算
+    // 行政区高亮：选省画省界并自适应视野；「全部省份」清除高亮
+    if (pv) highlightProv(pv);
+    else clearDistrict();
+  });
+  fillProvSelect();
 
   // 城市简介卡片：概况 + 产业布局 + 高校亮点（数据动态统计）
   var cityNotes = window.__UNI__.cityNotes || {};
@@ -4028,7 +4412,7 @@ function initApp() {
     syncCompact();
   }
   initPrefs();
-  window.addEventListener('resize', function () { fitDistPanel(false); syncCompact(); });
+  window.addEventListener('resize', function () { fitDistPanel(false); syncCompact(); fitDistrictTitle(); });
 
   // ---------- 分享快照还原：从 URL query 恢复分享时的视图 ----------
   function restoreSnapshot() {
@@ -4038,10 +4422,17 @@ function initApp() {
     restoring = true; // 还原期间禁止 rebuild/pan 回写 URL
     try {
       // 1) 筛选控件（rebuild 前设置，让地图按快照条件渲染）
-      if (p.has('q')) document.getElementById('kw').value = p.get('q');
+      if (p.has('q')) {
+        var q0 = p.get('q');
+        document.getElementById('kw').value = q0;
+        // 省份联动：q 是省份名时同步省份下拉+过滤+城市列表，保持 UI 与输入框一致
+        var qp = provMatchKw(q0);
+        if (qp && distProvSel) { distProvSel.value = qp; distProvFilter = qp; buildDist(); ensureProvPart(qp); }
+      }
       syncClear();
       if (p.has('lv')) document.getElementById('lv').value = p.get('lv');
       if (p.has('t')) document.getElementById('tier').value = p.get('t');
+      syncLvDisable();
       syncSelClear();
       syncDdHighlight(document.getElementById('lv'));
       syncDdHighlight(document.getElementById('tier'));
@@ -4102,6 +4493,18 @@ function initApp() {
           if ((D[k].code && D[k].code === key) || D[k].name === key) { hit = D[k]; break; }
         }
         if (hit) { pinnedUni = hit; showInfo(hit); }
+      }
+      // 4.5) 行政区边界还原：q 为省份或城市时画对应界线（深链/分享快照都适用；
+      //      快照带精确视野时保持原视野不缩放，仅补画边界）
+      var qhl = p.get('q') || '';
+      var hp = qhl ? provMatchKw(qhl) : '';
+      if (hp) {
+        highlightProv(hp, !hasView);
+      } else if (qhl && !autoFocused) {
+        whenGeo(function () {
+          var hc = cityFullName(qhl);
+          if (hc) highlightCity(hc, !hasView);
+        });
       }
     } catch (e) { /* 参数异常时保持默认视图，不影响主流程 */ }
     finally { restoring = false; }
@@ -4257,6 +4660,10 @@ function initApp() {
 
     // 克隆当前界面浮层（排除地图画布 / 脚本 / 加载遮罩 / 分享提示条），并同步表单控件当前值
     function buildOverlaySvg(vw, vh) {
+      // 顶层元素用白名单：只克隆项目自身的 UI 浮层，排除外部脚本/浏览器扩展注入到 body 的
+      // 无关浮层（如「选择公众号」面板）。地图标签/信息窗已在 mapSnap 位图里，不依赖 DOM 克隆。
+      var keepTopIds = { srcFoot: 1, panel: 1, distPanel: 1, distOpen: 1, labelToggle: 1,
+        shareBtn: 1, panelOpen: 1, introOverlay: 1, districtTitle: 1 };
       // shareModal 必须排除：面板打开时生成的分享图若把面板自身克隆进去，会出现「图里套面板」的递归套娃
       var skipIds = { map: 1, loading: 1, shareToast: 1, shareModal: 1 };
       function cloneLive(src) {
@@ -4266,6 +4673,9 @@ function initApp() {
         if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK' || tag === 'NOSCRIPT') return null;
         if (skipIds[src.id]) return null;
         var c = src.cloneNode(false); // 浅克隆：仅属性
+        // 去掉悬停气泡：data-tip 伪元素会把「分享（截图+链接+文字）」等提示抓进截图，属无关内容
+        if (c.removeAttribute && c.hasAttribute('data-tip')) c.removeAttribute('data-tip');
+        if (c.classList && c.classList.contains('tip-show')) c.classList.remove('tip-show');
         // cloneNode 不带实时状态 → 手动同步 value / checked
         if (tag === 'INPUT') {
           if (src.type === 'checkbox' || src.type === 'radio') { if (src.checked) c.setAttribute('checked', ''); else c.removeAttribute('checked'); }
@@ -4289,6 +4699,8 @@ function initApp() {
       root.setAttribute('style', 'position:relative;width:' + vw + 'px;height:' + vh + 'px;overflow:hidden;background:transparent');
       var kids = document.body.children;
       for (var k = 0; k < kids.length; k++) {
+        // 只克隆白名单内的项目顶层 UI；外部注入浮层（无白名单 id）一律跳过
+        if (!keepTopIds[kids[k].id]) continue;
         var cl = cloneLive(kids[k]);
         if (cl) root.appendChild(cl);
       }
@@ -4296,6 +4708,8 @@ function initApp() {
       var sts = document.querySelectorAll('style');
       for (var s = 0; s < sts.length; s++) css += sts[s].textContent + '\n';
       css = css.replace(/100vh/g, vh + 'px').replace(/100vw/g, vw + 'px');
+      // 强制隐藏所有 data-tip 悬停/激活气泡，确保分享截图里不出现按钮提示文字
+      css += '\n[data-tip]::after,[data-tip]::before,[data-tip].tip-show::after,[data-tip].tip-show::before{display:none!important}\n';
       var xml = new XMLSerializer().serializeToString(root);
       return '<foreignObject x="0" y="0" width="' + vw + '" height="' + vh + '">' +
         '<style><![CDATA[' + css.replace(/\]\]>/g, ']] >') + ']]></style>' + xml + '</foreignObject>';
