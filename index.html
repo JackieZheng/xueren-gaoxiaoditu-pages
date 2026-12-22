@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.27</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.28</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -3048,6 +3048,10 @@ function initApp() {
   // ===== 行政区高亮图层（选省/选市后画边界并自适应视野）=====
   var districtLayer = null; // TMap.MultiPolygon，zIndex=1 置于院校标记之下
   var DISTRICT_FIT = true;  // 选区后是否自适应视野到行政区（默认开启）
+  // 最近一次行政区高亮 fit 成功时记录的下/上边界 [lat,lng]，供窗口 resize 时直接复现
+  // （不依赖 districtLayer.getGeometries() 解析坐标——其坐标字段访问方式在不同结构下会失败，
+  //   且检索多结果时标题也是「全国高校分布图」，不能用标题判断视图状态）
+  var lastDistrictBounds = null;
   // rings: [[ [lng,lat], ... ], ...]，每个环一个多边形；fill 半透明、描边高亮
   function highlightDistrict(rings, fit) {
     if (!rings || !rings.length) return false;
@@ -3082,11 +3086,17 @@ function initApp() {
         var sw = new TMap.LatLng(Math.min.apply(null, allLat), Math.min.apply(null, allLng));
         var ne = new TMap.LatLng(Math.max.apply(null, allLat), Math.max.apply(null, allLng));
         map.fitBounds(new TMap.LatLngBounds(sw, ne), { padding: 40 });
+        // 记录行政区下/上边界，供窗口 resize 时直接复现（避免 getGeometries 解析坐标失败）
+        lastDistrictBounds = {
+          sw: [Math.min.apply(null, allLat), Math.min.apply(null, allLng)],
+          ne: [Math.max.apply(null, allLat), Math.max.apply(null, allLng)]
+        };
       }
       return true;
     } catch (e) { return false; }
   }
   function clearDistrict() {
+    lastDistrictBounds = null; // 清除行政区边界记录：resize 时不再复现该行政区视野
     if (districtLayer) { try { districtLayer.setGeometries([]); } catch (e) {} }
   }
   // 主包索引（district_geo.js）异步加载：未就绪时排队，加载完成后统一执行，避免早点击无高亮
@@ -3744,6 +3754,41 @@ function initApp() {
     if (t && t.textContent === '全国高校分布图') fitChina();
   }
 
+  // ===== 窗口 resize：按当前视图状态重新自适应视野 =====
+  // lastRenderList：最近一次渲染的结果集，供 resize 时按需恢复视野（fitResults 依赖新窗口宽高）
+  // userFocused：已定位到单校/校区（zoom 固定、单点视图与窗口尺寸无关），resize 不重 fit
+  var lastRenderList = null;
+  var userFocused = false;
+  function refitCurrentView() {
+    if (restoring) return; // 分享快照/深链还原期间保留原视野
+    if (userFocused) return; // 单点聚焦：视野固定，不随窗口变化
+    // 1) 行政区高亮（选省/选市）：直接复现记录的行政区边界，保证该行政区在新窗口下完整可见
+    if (lastDistrictBounds) {
+      map.fitBounds(new TMap.LatLngBounds(
+        new TMap.LatLng(lastDistrictBounds.sw[0], lastDistrictBounds.sw[1]),
+        new TMap.LatLng(lastDistrictBounds.ne[0], lastDistrictBounds.ne[1])
+      ), { padding: 40 });
+      return;
+    }
+    // 2) 纯全国视图（无检索/筛选条件、无行政区高亮）：fit 到中国全境。
+    //    不依赖标题——检索多结果时标题也会恢复为「全国高校分布图」，用标题会误判拉远。
+    if (isPureChinaView()) { fitChina(); return; }
+    // 3) 检索/筛选多结果：按新窗口重新自适应（fitResults 内部用 innerWidth/innerHeight）
+    if (lastRenderList && lastRenderList.length > 1) { fitResults(lastRenderList); return; }
+    // 4) 兜底（0 结果或状态未知）：fit 到中国全境
+    fitChina();
+  }
+  // 纯全国视图判定：无关键词检索、无省份过滤、无层次/性质/类别筛选（标题不作为依据）
+  function isPureChinaView() {
+    var kwEl = document.getElementById('kw');
+    var kw = kwEl ? kwEl.value.trim() : '';
+    var lvEl = document.getElementById('lv'), tierEl = document.getElementById('tier');
+    var lv = lvEl ? lvEl.value : 'all';
+    var tier = tierEl ? tierEl.value : 'all';
+    var cats = getCatSel();
+    return !kw && !distProvFilter && (!lv || lv === 'all') && (!tier || tier === 'all') && (!cats || cats.length === 0);
+  }
+
   // ===== 数据源页脚：强制单行，字号随屏宽自适应缩小（不设下限，仅防除零/极端小） =====
   function fitSrcFoot() {
     var el = document.getElementById('srcFoot');
@@ -3840,6 +3885,7 @@ function initApp() {
 
   function rebuild() {
     closeInfo();
+    userFocused = false; // 进入重建（筛选/搜索/省份变化）：退出单点聚焦态，resize 恢复自适应
     var kw = document.getElementById('kw').value.trim();
     var lv = document.getElementById('lv').value;
     var tier = document.getElementById('tier').value;
@@ -3898,6 +3944,7 @@ function initApp() {
     // 检索结果变化：单结果直接聚焦，多结果自适应缩放以保证全部结果可见
     if (list.length === 1) focusUniversity(list[0]);
     else if (list.length > 1) fitResults(list);
+    lastRenderList = list; // 记录当前结果集，供窗口 resize 时恢复视野
     syncUrl();
     updateDistrictTitle();
     return list;
@@ -3963,6 +4010,7 @@ function initApp() {
 
   // 定位到单所院校：地图居中、红色高亮、弹信息窗
   function focusUniversity(u) {
+    userFocused = true; // 单点聚焦：resize 不重 fit（视野固定，与窗口尺寸无关）
     pinnedUni = u; // 记录为当前选中院校，供分享快照还原
     map.setCenter(new TMap.LatLng(u.lat, u.lng));
     map.setZoom(14);
@@ -3978,6 +4026,7 @@ function initApp() {
 
   // 定位到单所分校区：地图居中、弹校区信息窗
   function focusCampus(c) {
+    userFocused = true; // 单点聚焦：resize 不重 fit
     map.setCenter(new TMap.LatLng(c.lat, c.lng));
     map.setZoom(14);
     var html = '<div class="tip"><span class="cp-name">' + c.school + ' · ' + c.campus + '</span><br>' +
@@ -4490,7 +4539,13 @@ function initApp() {
     syncCompact();
   }
   initPrefs();
-  window.addEventListener('resize', function () { fitDistPanel(false); syncCompact(); fitDistrictTitle(); fitSrcFoot(); });
+  // 窗口大小变化：布局自适应 + 按当前视图状态重新自适应地图视野（防抖，避免拖拽窗口时连续 fitBounds 卡顿）
+  var refitTimer = null;
+  window.addEventListener('resize', function () {
+    fitDistPanel(false); syncCompact(); fitDistrictTitle(); fitSrcFoot();
+    clearTimeout(refitTimer);
+    refitTimer = setTimeout(refitCurrentView, 260);
+  });
 
   // ---------- 分享快照还原：从 URL query 恢复分享时的视图 ----------
   function restoreSnapshot() {
