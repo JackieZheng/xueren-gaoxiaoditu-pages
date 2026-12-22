@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.19</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.21</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -2947,9 +2947,9 @@ var qrcode = function() {
           if (sel && sel.value && window.__gxDistrict && window.__gxDistrict.part) window.__gxDistrict.part(sel.value);
         } catch (e) {}
       };
-      g.onerror = function () { window.__DISTRICT_GEO__ = { provinces: {}, cityProv: {}, provPart: {} }; try { if (window.__gxGeoFlush) window.__gxGeoFlush(); } catch (e) {} };
+      g.onerror = function () { window.__DISTRICT_GEO__ = { provinces: {}, cityProv: {}, provPart: {}, cityPart: {}, provFull: {}, __ready: true }; try { if (window.__gxGeoFlush) window.__gxGeoFlush(); } catch (e) {} };
       document.head.appendChild(g);
-    } catch (e) { window.__DISTRICT_GEO__ = { provinces: {}, cityProv: {}, provPart: {} }; try { if (window.__gxGeoFlush) window.__gxGeoFlush(); } catch (e2) {} }
+    } catch (e) { window.__DISTRICT_GEO__ = { provinces: {}, cityProv: {}, provPart: {}, cityPart: {}, provFull: {}, __ready: true }; try { if (window.__gxGeoFlush) window.__gxGeoFlush(); } catch (e2) {} }
     if (fakeDone) setPct(70);
     beginWaitStage();
   };
@@ -3086,11 +3086,11 @@ function initApp() {
   function clearDistrict() {
     if (districtLayer) { try { districtLayer.setGeometries([]); } catch (e) {} }
   }
-  // 省级边界数据（district_geo.js）异步加载：未就绪时排队，加载完成后统一执行，避免早点击无高亮
+  // 主包索引（district_geo.js）异步加载：未就绪时排队，加载完成后统一执行，避免早点击无高亮
   var geoQueue = [];
   function whenGeo(cb) {
     var g = window.__DISTRICT_GEO__;
-    if (g && g.provinces && Object.keys(g.provinces).length) { cb(); return; }
+    if (g && g.__ready) { cb(); return; }
     geoQueue.push(cb);
   }
   function flushGeoQueue() {
@@ -3100,12 +3100,14 @@ function initApp() {
   }
   // 边界数据加载在外部加载器作用域完成，通过全局钩子回调排队任务（避免跨作用域引用失败）
   try { window.__gxGeoFlush = flushGeoQueue; } catch (e) {}
-  // 按省名（简称，如「河南」）取省级边界 rings
+  // 按省名（简称，如「河南」）取省级边界 rings（省界包加载后可用）
   function provRings(name) {
-    var g = window.__DISTRICT_GEO__;
-    if (!g || !g.provinces) return null;
-    var p = g.provinces[name];
+    var p = window.__DISTRICT_PROV__ && window.__DISTRICT_PROV__[name];
     return p && p.rings ? p.rings : null;
+  }
+  // 按城市全名取市边界 rings（市界包加载后可用）
+  function cityData(cityFull) {
+    return window.__DISTRICT_CITY__ && window.__DISTRICT_CITY__[cityFull];
   }
   // 城市名归一：支持全名（成都市）与简称（成都），返回 cityProv 的键
   function cityFullName(q) {
@@ -3120,12 +3122,14 @@ function initApp() {
     }
     return '';
   }
-  // 市级边界按省分包按需加载：省级数据首屏加载，选省/点城市时才取对应省包
+  // 省界包 / 市界包各自独立按需加载：选省/点城市时才取对应分片（主包仅索引）
   var provPartState = {}; // 省简称 -> loading/ok/fail
   var provPartWait = {};  // 加载中时排队回调，避免快速切省/点城市丢失高亮
-  function ensureProvPart(prov, cb) {
-    var parts = window.__DISTRICT_PARTS__ = window.__DISTRICT_PARTS__ || {};
-    if (prov && parts[prov]) { if (cb) cb(true); return; }
+  var cityPartState = {}; // 城市全名 -> loading/ok/fail
+  var cityPartWait = {};
+  function ensureProv(prov, cb) {
+    var provs = window.__DISTRICT_PROV__ = window.__DISTRICT_PROV__ || {};
+    if (prov && provs[prov]) { if (cb) cb(true); return; }
     var meta = window.__DISTRICT_GEO__;
     var code = prov && meta && meta.provPart && meta.provPart[prov];
     if (!code || provPartState[prov] === 'fail') { if (cb) cb(false); return; }
@@ -3133,45 +3137,72 @@ function initApp() {
     if (provPartState[prov] === 'loading') return;
     provPartState[prov] = 'loading';
     var s = document.createElement('script');
-    s.src = 'district_geo/' + code + '.js';
+    s.src = 'district_geo/prov_' + code + '.js';
     function fin(ok) {
       provPartState[prov] = ok ? 'ok' : 'fail';
       var q = provPartWait[prov] || []; provPartWait[prov] = [];
       q.forEach(function (f) { try { f(ok); } catch (e) {} });
       try { s.parentNode.removeChild(s); } catch (e) {}
     }
-    s.onload = function () { fin(!!parts[prov]); };
+    s.onload = function () { fin(!!provs[prov]); };
     s.onerror = function () { fin(false); };
     try { document.head.appendChild(s); } catch (e) { fin(false); }
   }
+  function ensureCity(cityFull, cb) {
+    var cities = window.__DISTRICT_CITY__ = window.__DISTRICT_CITY__ || {};
+    if (cityFull && cities[cityFull]) { if (cb) cb(true); return; }
+    var meta = window.__DISTRICT_GEO__;
+    var code = cityFull && meta && meta.cityPart && meta.cityPart[cityFull];
+    if (!code || cityPartState[cityFull] === 'fail') { if (cb) cb(false); return; }
+    if (cb) (cityPartWait[cityFull] = cityPartWait[cityFull] || []).push(cb);
+    if (cityPartState[cityFull] === 'loading') return;
+    cityPartState[cityFull] = 'loading';
+    var s = document.createElement('script');
+    s.src = 'district_geo/city_' + code + '.js';
+    function fin(ok) {
+      cityPartState[cityFull] = ok ? 'ok' : 'fail';
+      var q = cityPartWait[cityFull] || []; cityPartWait[cityFull] = [];
+      q.forEach(function (f) { try { f(ok); } catch (e) {} });
+      try { s.parentNode.removeChild(s); } catch (e) {}
+    }
+    s.onload = function () { fin(!!cities[cityFull]); };
+    s.onerror = function () { fin(false); };
+    try { document.head.appendChild(s); } catch (e) { fin(false); }
+  }
+  // 兼容别名：part 语义改为加载省界包（旧 __gxDistrict.part / 快照还原调用点）
+  function ensureProvPart(prov, cb) { ensureProv(prov, cb); }
   // 按城市全名（如「成都市」）取市边界 rings，返回 {prov, rings}；
-  // 对应省包未加载时返回 null，并通过 cb 在加载完成后回传结果（视图不阻塞）
+  // 对应市界包未加载时返回 null，并通过 cb 在加载完成后回传结果（视图不阻塞）
   function cityRings(cityFull, cb) {
     var meta = window.__DISTRICT_GEO__;
     var prov = meta && meta.cityProv && meta.cityProv[cityFull];
     if (!prov) {
       // 直辖市（北京/天津/上海/重庆）：市级即省级，直接用省界
       var base = String(cityFull || '').replace(/市$/, '');
-      var pm = meta && meta.provinces && meta.provinces[base];
+      var pm = window.__DISTRICT_PROV__ && window.__DISTRICT_PROV__[base];
       if (pm && pm.rings) return { prov: base, rings: pm.rings, muni: true };
+      if (cb) ensureProv(base, function (ok) {
+        var pm2 = window.__DISTRICT_PROV__ && window.__DISTRICT_PROV__[base];
+        if (pm2 && pm2.rings) cb({ prov: base, rings: pm2.rings, muni: true });
+      });
       return null;
     }
-    var parts = window.__DISTRICT_PARTS__;
-    var c = parts && parts[prov] && parts[prov][cityFull];
+    var c = cityData(cityFull);
     if (c && c.rings) return { prov: prov, rings: c.rings };
-    if (cb) ensureProvPart(prov, function (ok) {
-      var c2 = ok && window.__DISTRICT_PARTS__[prov][cityFull];
+    if (cb) ensureCity(cityFull, function (ok) {
+      var c2 = cityData(cityFull);
       if (c2 && c2.rings) cb({ prov: prov, rings: c2.rings });
     });
     return null;
   }
-  // 统一入口：等省级边界数据就绪后再画；fit 默认 true（自适应视野到行政区）
+  // 统一入口：等主包索引就绪 + 省界包加载完成后再画；fit 默认 true（自适应视野到行政区）
   function highlightProv(pv, fit) {
     whenGeo(function () {
-      var r = provRings(pv);
-      if (r) highlightDistrict(r, fit !== false);
-      else clearDistrict();
-      ensureProvPart(pv); // 预加载该省市级边界包，之后点城市可直接命中
+      ensureProv(pv, function (ok) {
+        var r = provRings(pv);
+        if (r) highlightDistrict(r, fit !== false);
+        else clearDistrict();
+      });
     });
   }
   function highlightCity(city, fit) {
@@ -3716,8 +3747,10 @@ function initApp() {
     var li = document.querySelector('#distList li.sel');
     if (li && pv) return li.getAttribute('data-city'); // 选省后点选了具体城市
     function provFull(name) {
+      // 省界包不再首屏内嵌（主包只留索引），省全名随索引 provFull 提供
       var p = geo && geo.provinces && geo.provinces[name];
-      return (p && p.fullname) || name;              // 河南省 / 北京市 / 内蒙古自治区…
+      var fn = (p && p.fullname) || (geo && geo.provFull && geo.provFull[name]);
+      return fn || name;                              // 河南省 / 北京市 / 内蒙古自治区…
     }
     if (pv) return provFull(pv);
     var kwEl = document.getElementById('kw');
