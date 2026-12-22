@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.21</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.27</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -137,9 +137,11 @@
   .tier-badge{display:inline-block;font-size:10px;line-height:14px;padding:0 5px;margin-right:4px;
     border-radius:4px;color:#fff;vertical-align:1px}
   /* 层次/性质徽章配色统一读 data.js 内嵌 tagColors（原 tb-* 硬编码已废弃，改为 tierChip 内联读字典） */
-  /* 数据源页脚（页面底部，无背景、仅文字悬浮） */
+  /* 数据源页脚（页面底部，无背景、仅文字悬浮）；
+     强制单行 + 字号随屏宽自适应（不设下限），单行高度低于右下角罗盘（bottom:20），天然不遮挡 */
   .src-foot{position:absolute;bottom:0;left:0;right:0;z-index:1090;background:transparent;
     border-top:none;font-size:11px;color:#374151;text-align:center;
+    white-space:nowrap;overflow:hidden;
     padding:6px 12px;line-height:1.5;text-shadow:0 1px 2px rgba(255,255,255,.85)}
   /* 右侧城市分布面板：顶部位置与搜索面板一致（top:16px） */
   /* 城市分布面板：border-box 防 324px 撑宽；max-height + overflow-y 防城市简介卡把面板撑出下缘 */
@@ -3021,6 +3023,7 @@ function initApp() {
   document.getElementById('cMarked').textContent = meta.matched;
   document.getElementById('cCov').textContent = meta.coverage + '%';
   document.getElementById('srcFoot').textContent = '数据源：' + meta.source + '（' + meta.count + ' 所，' + meta.level + '）';
+  fitSrcFoot();
 
   // 隐藏腾讯地图左下角比例尺刻度与版权行（控件异步渲染，轮询隐藏）
   var hideTry = 0;
@@ -3723,13 +3726,47 @@ function initApp() {
 
   var distProvFilter = ''; // 城市面板省份选择：'' = 全国；否则只显示该省院校（provOf 见下方定义）
 
+  // ===== 全国视野自适应：地图 fit 到中国全境（含南海），手机/宽屏均完整可见 =====
+  function fitChina() {
+    try {
+      var sw = new TMap.LatLng(17.8, 73.5);
+      var ne = new TMap.LatLng(53.6, 135.2);
+      map.fitBounds(new TMap.LatLngBounds(sw, ne), { padding: 20 });
+    } catch (e) {}
+  }
+  // 进入纯全国视图（无行政区高亮、非分享还原）时自适应视野；聚焦校名/选区由各自逻辑接管
+  function maybeFitChina() {
+    if (restoring) return; // 分享快照/深链还原期间保留原视野，不覆盖
+    if (districtLayer && districtLayer.getGeometries) {
+      try { if (districtLayer.getGeometries().length) return; } catch (e) {}
+    }
+    var t = document.getElementById('districtTitle');
+    if (t && t.textContent === '全国高校分布图') fitChina();
+  }
+
+  // ===== 数据源页脚：强制单行，字号随屏宽自适应缩小（不设下限，仅防除零/极端小） =====
+  function fitSrcFoot() {
+    var el = document.getElementById('srcFoot');
+    if (!el) return;
+    var vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+    var avail = Math.max(40, vw - 24); // 左右各留 12px padding
+    var base = 11;
+    el.style.fontSize = base + 'px';
+    var w = el.scrollWidth;
+    if (w > avail) {
+      el.style.fontSize = Math.max(0.4, base * avail / w * 0.98) + 'px';
+    }
+  }
+
   // ===== 地图标题：默认「全国高校分布图」，选行政区/条件后动态生成，单行且字号自适应 =====
   function fitDistrictTitle() {
     var el = document.getElementById('districtTitle');
     if (!el) return;
     var vw = window.innerWidth || document.documentElement.clientWidth || 1024;
-    // 宽屏避开左右面板（各约 250px），窄屏占满可用宽度
-    var avail = vw <= 700 ? vw - 28 : Math.max(240, vw - 560);
+    // 顶部左右各有按钮（左搜索钮 / 右院校钮），各让出约 88px，长标题不贴边不遮按钮
+    var side = 88;
+    // 宽屏避开左右面板（各约 250px），窄屏再让出两侧按钮区
+    var avail = vw <= 700 ? vw - side * 2 : Math.max(240, vw - 560);
     el.style.maxWidth = avail + 'px';
     var fs = vw <= 700 ? 17 : 24;
     el.style.fontSize = fs + 'px';
@@ -3773,6 +3810,7 @@ function initApp() {
     // 非行政区关键词（校名/随意关键词）：标题恢复默认「全国高校分布图」，不再拼接关键词与条件
     if (q && dl === '全国' && !provMatchKw(q) && !REGION_RE.test(q) && !cityFullName(q)) {
       applyDistrictTitle(el, '全国高校分布图');
+      maybeFitChina();
       return;
     }
     var conds = [];
@@ -3785,6 +3823,7 @@ function initApp() {
     // 纯文本一句话：无标签样式、无空格、字号一致；军校/警校出现时省略「高校」避免语义重复
     var hasMilPol = conds.indexOf('军校') >= 0 || conds.indexOf('警校') >= 0;
     applyDistrictTitle(el, dl + conds.join('') + (hasMilPol ? '分布图' : '高校分布图'));
+    if (dl === '全国') maybeFitChina();
   }
   // 写入页面内动态标题，并同步到网页标题（分享时网页标题随之变化）与分享 meta
   function applyDistrictTitle(el, text) {
@@ -4279,7 +4318,13 @@ function initApp() {
     buildDist(); // 城市列表按新省份重算
     // 行政区高亮：选省画省界并自适应视野；「全部省份」清除高亮
     if (pv) highlightProv(pv);
-    else clearDistrict();
+    else {
+      clearDistrict();
+      // rebuild() 里 updateDistrictTitle→maybeFitChina 先于 clearDistrict 执行，
+      // 当时旧省界几何未清空导致 maybeFitChina 提前返回；此处几何已清空且标题已是
+      // 「全国高校分布图」，须补一次自适应，否则切回全国不缩放（v1.0.21 修复）
+      maybeFitChina();
+    }
   });
   fillProvSelect();
 
@@ -4445,7 +4490,7 @@ function initApp() {
     syncCompact();
   }
   initPrefs();
-  window.addEventListener('resize', function () { fitDistPanel(false); syncCompact(); fitDistrictTitle(); });
+  window.addEventListener('resize', function () { fitDistPanel(false); syncCompact(); fitDistrictTitle(); fitSrcFoot(); });
 
   // ---------- 分享快照还原：从 URL query 恢复分享时的视图 ----------
   function restoreSnapshot() {
@@ -4547,6 +4592,7 @@ function initApp() {
     restoring = true;
     rebuild();
     restoring = false;
+    fitChina(); // 默认全国：视野自动适配到中国全境（手机竖屏同样完整可见）
   }
 
   // ---------- 分享按钮：整窗截图（当前界面 + 二维码信息卡）→ 系统分享（图片+链接+文字）/ 剪贴板 / 自动下载 ----------
