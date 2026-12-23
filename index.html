@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.29</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.30</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -115,13 +115,18 @@
   .legend{display:flex;gap:14px;font-size:12px;color:#4b5563;margin-top:4px}
   .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
   /* 信息窗（InfoWindow）内容：地图库内层 div 自带 white-space:nowrap，长地址/长校名不换行会把卡片撑出屏幕宽度。
-     这里给 .tip 限宽 + 允许换行，窄屏按视口宽度自适应，保证左右留白不被裁切 */
-  .tip{font-size:13px;line-height:1.7;padding:2px 2px;
+     这里给 .tip 限宽 + 允许换行，窄屏按视口宽度自适应，保证左右留白不被裁切。
+     另：TMap 包裹层会给内容加内边距（实测 上25/侧10/底12px），使 .tip 只覆盖文字区、
+     四周一圈白边点不到。用负外边距抵消该内边距，让 .tip 铺满整张白卡 —— 点击区=视觉区。
+     内容原位置不变：负外边距 25/10/12 + 补回内边距 27/12/14，内容盒仍落在原处。 */
+  .tip{font-size:13px;line-height:1.7;margin:-25px -10px -12px;padding:27px 12px 14px;
     max-width:min(320px,calc(100vw - 64px));white-space:normal;
     overflow-wrap:anywhere;word-break:break-word}
   .tip b{font-size:14px}
   .tip b.nm{display:block;margin-bottom:2px}
   .tip .m{color:#6b7280}
+  /* 有介绍的院校：信息卡可点击打开介绍（cursor 提示） */
+  .tip.can-intro{cursor:pointer}
   /* 搜索结果列表 */
   .result-wrap{margin-top:10px;border-top:1px solid #eef0f3;padding-top:8px;display:none}
   .result-wrap.show{display:block}
@@ -171,8 +176,10 @@
   body.compact .panel{width:min(290px,calc(100vw - 82px))}
   /* 院校面板对称处理：右对齐，窄窗口收窄给左上角搜索按钮让位（避免按钮压住面板标题/关闭×） */
   body.compact .dist-panel{width:min(290px,calc(100vw - 82px))}
-  /* 隐藏腾讯地图默认缩放按钮（罗盘保留） */
-  .tmap-zoom-control{display:none!important}
+  /* 腾讯地图默认缩放按钮保留显示，与罗盘一起靠右对齐到自定义按钮中心线 */
+  /* 缩放(+/−)与罗盘三个控件按钮：手形光标，禁止拖拽图片与文字选中 */
+  .tmap-zoom-control,.tmap-zoom-control *,.rotate-circle,.rotate-circle *{
+    cursor:pointer!important;-webkit-user-drag:none;user-select:none}
   .dist-title{font-size:13px;font-weight:600;color:#111827;margin-bottom:6px}
   /* 省份选择器：标题下方一行下拉 + 当前省统计 */
   .dist-prov-row{display:flex;align-items:center;gap:6px;margin-bottom:6px}
@@ -3243,37 +3250,63 @@ function initApp() {
     map.on('pan', function () { syncUrl(); });
     map.on('zoom', function () { syncUrl(); });
   } catch (e) {}
-  // 隐藏默认缩放按钮（罗盘保留）；控件异步渲染，多试几次
+  // 显示默认缩放按钮并落位（控件异步渲染，多试几次）
   (function () {
-    var tryHide = 0;
+    var tries = 0;
     var t = setInterval(function () {
-      tryHide++;
-      try { if (map.getZoomControl) map.getZoomControl().hide(); } catch (e) {}
+      tries++;
+      try { if (map.getZoomControl) map.getZoomControl().show(); } catch (e) {}
       var zc = document.querySelector('.tmap-zoom-control');
-      if (zc) zc.style.display = 'none';
-      moveCompassBottomRight();
-      if (tryHide >= 12) clearInterval(t);
+      if (zc) zc.style.display = '';
+      placeMapControls();
+      if (tries >= 12) clearInterval(t);
     }, 400);
   })();
 
-  // 罗盘移到右下角，腾出右上角给城市分布面板（顶部与搜索面板同高）
-  function moveCompassBottomRight() {
+  // 缩放与罗盘统一落位：缩放在上、罗盘在下，紧凑间距，水平中心与上方三个自定义按钮纵向中心线对齐
+  function placeMapControls() {
     var rc = document.querySelector('.rotate-circle');
-    if (!rc) return;
+    var zc = document.querySelector('.tmap-zoom-control');
+    if (!rc || !zc) return;
+    var ref = document.querySelector('.label-toggle');
+    var right = 16, refW = 42;
+    if (ref) {
+      right = parseFloat(getComputedStyle(ref).right) || 16;
+      refW = ref.offsetWidth || 42;
+    }
     var ctl = rc.closest('div[style*="inset"]');
     if (!ctl) return;
-    var want = 'auto 16px 20px auto';
-    if (ctl.getAttribute('style') && ctl.getAttribute('style').indexOf(want) < 0) {
-      ctl.style.inset = want;
-      ctl.style.position = 'absolute';
-    }
+    // 罗盘可见白色圆盘高约 84（四块 42.4×42.4 拼合），顶部相对其包装 div 约 -2px；
+    // compassTop=91 让圆盘顶距缩放白卡底(80px)约 9px，既不重叠又紧凑；height=175 与 bottom=40 保证不压底部页脚
+    var bottom = 40, compassTop = 91, height = compassTop + 84;
+    var wantCtl = 'inset: auto ' + right + 'px ' + bottom + 'px auto; position: absolute; width: ' + refW + 'px; height: ' + height + 'px;';
+    if (ctl.getAttribute('style') !== wantCtl) ctl.setAttribute('style', wantCtl);
+    var left = -Math.round((100 - refW) / 2);
+    var zw = zc.parentElement, cw = rc.parentElement;
+    var wantZ = 'position: absolute; top: 0px; left: ' + left + 'px; width: 100px;';
+    var wantC = 'position: absolute; top: ' + compassTop + 'px; left: ' + left + 'px; width: 100px;';
+    if (zw && zw.getAttribute('style') !== wantZ) zw.setAttribute('style', wantZ);
+    if (cw && cw.getAttribute('style') !== wantC) cw.setAttribute('style', wantC);
+    guardCtrlWrap(zw); guardCtrlWrap(cw);
+  }
+  // 禁止缩放/罗盘按钮上的事件穿透到下层地图：冒泡阶段截断（按钮自身事件先执行，功能不受影响）
+  var CTRL_BLOCK = ['click', 'mousedown', 'mouseup', 'mousemove', 'mouseover', 'mouseout',
+    'mouseenter', 'mouseleave', 'dblclick', 'contextmenu',
+    'pointerdown', 'pointerup', 'pointercancel', 'pointermove', 'pointerover', 'pointerout',
+    'touchstart', 'touchmove', 'touchend'];
+  function guardCtrlWrap(w) {
+    if (!w || w.__gxGuarded) return;
+    w.__gxGuarded = true;
+    CTRL_BLOCK.forEach(function (n) {
+      w.addEventListener(n, function (e) { e.stopPropagation(); }, false);
+    });
   }
   // 控件可能被重建，监听地图容器变化时重新落位
   try {
-    new MutationObserver(moveCompassBottomRight)
+    new MutationObserver(placeMapControls)
       .observe(document.getElementById('map'), { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
   } catch (e) {}
-  window.addEventListener('resize', moveCompassBottomRight);
+  window.addEventListener('resize', placeMapControls);
 
   function dotSvg(color, op) {
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">' +
@@ -3385,7 +3418,7 @@ function initApp() {
       pinnedUni = u; syncUrl();
       if (!I) { showInfo(u); return; }
       I.getIntroByName(u.name, function (intro) {
-        if (intro) { closeInfo(true); I.openIntroPanel(u, intro); } else showInfo(u);
+        if (intro) { I.openIntroPanel(u, intro); closeInfo(true); } else showInfo(u);
       }, function () { showIntroLoading(u); });
     });
     layer.on('mouseover', function (e) {
@@ -3465,8 +3498,9 @@ function initApp() {
   }
 
   var info = null;
-  // 统一关闭信息窗：默认同时清除「定位院校」（弹窗消失即视为无定位，分享不再带 s / 定位文案）
-  // keepPin=true 仅用于 showInfo 内部「关旧窗换新窗」，避免把刚要显示的院校定位清掉
+  var infoWin = null; // 复用的 InfoWindow 实例：hover 切换院校时只更新内容/位置，不销毁重建
+  // 统一隐藏信息窗：默认同时清除「定位院校」（弹窗消失即视为无定位，分享不再带 s / 定位文案）
+  // keepPin=true 仅用于「关卡片但保留定位」（如打开介绍面板时），不清 pinnedUni
   function closeInfo(keepPin) {
     if (info) { try { info.close(); } catch (e) {} info = null; }
     if (!keepPin && pinnedUni) { pinnedUni = null; syncUrl(); }
@@ -3480,22 +3514,89 @@ function initApp() {
     if (t.indexOf('双一流') >= 0) badge += tierChip('双一流', '双一流');
     badge += catBadgeShort(u);
     /* 名称与标签分两行：校名独占一行，层次/性质徽章另起一行 */
-    var html = '<div class="tip"><b class="nm">' + u.name + '</b>' + badge + natureBadge(u) + '<br>' +
+    /* 信息卡 content 必须是 HTML 字符串：TMap.InfoWindow 自己解析字符串生成节点，
+       传 DOM 节点进去会被丢弃。故点击/防穿透事件直接内联写在卡片根节点上
+       （整张白卡 = .tip，见 .tip 负外边距铺满包裹层），不走 document 的 DOM 委托：
+       事件不再穿透到底层地图 canvas，避免标注点反复 mouseover → showInfo 重建卡片。 */
+    var I = window.__INTRO__;
+    var has = !!(I && I.hasIntro(u.name));
+    window.__tipUni = u; // 卡片自身 click 读取当前卡片对应的院校
+    var html = '<div class="tip' + (has ? ' can-intro' : '') + '"' +
+      ' onmousemove="window.__tipBlock(event)" onmouseover="window.__tipBlock(event)"' +
+      ' onmousedown="window.__tipBlock(event)" onmouseup="window.__tipBlock(event)"' +
+      ' onclick="window.__tipClick(event)" onmouseout="window.__tipMouseOut(event,this)">' +
+      '<b class="nm">' + u.name + '</b>' + badge + natureBadge(u) + '<br>' +
       '<span class="m">' + u.level + ' · ' + u.city + '<br>' +
       '主管部门：' + u.dept + '<br>标识码：' + u.code + '</span></div>';
-    closeInfo(true); // 关旧窗换新窗，不清本次定位
-    info = new TMap.InfoWindow({ map: map, position: new TMap.LatLng(u.lat, u.lng), offset: new TMap.Point(0, -14), content: html });
-    // 点信息窗 × 关闭：视为取消定位，清 pinnedUni 并同步 URL
-    try { info.on('closeclick', function () { if (info) { try { info.close(); } catch (e) {} info = null; } if (pinnedUni) { pinnedUni = null; syncUrl(); } }); } catch (e) {}
+    var pos = new TMap.LatLng(u.lat, u.lng);
+    // 复用同一 InfoWindow：密集区鼠标连续划过多个标注点时，不再 close+new 反复销毁重建，
+    // 避免重建瞬间吞掉紧随其后的对象 click（「看得到点不到」）。
+    if (!infoWin) {
+      infoWin = new TMap.InfoWindow({ map: map, position: pos, offset: new TMap.Point(0, -14), content: html });
+      // 点信息窗 × 关闭：视为取消定位，清 pinnedUni 并同步 URL
+      try { infoWin.on('closeclick', function () { closeInfo(); }); } catch (e) {}
+    } else {
+      try { infoWin.setContent(html); } catch (e) {}
+      try { infoWin.setPosition(pos); } catch (e) {}
+    }
+    try { infoWin.open(); } catch (e) {}
+    info = infoWin;
   }
 
-  // 院校介绍分片首次加载时的等待反馈：让用户知道正在拉取该省介绍数据，而不是干等
+  // 信息卡交互：事件直接绑在卡片根节点（content HTML 内联），不走 document 的 DOM 委托。
+  // .tip 负外边距已铺满 TMap 包裹层整张白卡，故内联事件覆盖整个卡片；
+  // stopPropagation 阻止事件穿透到地图 canvas，避免底层标注点反复 mouseover 重建卡片。
+  // 关闭按钮(×)不在 .tip 内 → 点 × 走 TMap 原生关闭。
+  window.__tipBlock = function (e) { if (e) e.stopPropagation(); };
+  window.__tipClick = function (e) {
+    if (e) e.stopPropagation();
+    if (window.__gxSynth) return; // 分享截图的合成点击不触发
+    var el = e && e.currentTarget;
+    if (!el || !el.classList.contains('can-intro')) return; // 加载提示卡不可点
+    var u = window.__tipUni, I = window.__INTRO__;
+    if (!u || !I) return;
+    pinnedUni = u; syncUrl(); // 卡片点击等同标注点点击：记录定位院校
+    I.getIntroByName(u.name, function (intro) {
+      if (intro) { I.openIntroPanel(u, intro); closeInfo(true); } else showInfo(u);
+    }, function () { showIntroLoading(u); });
+  };
+  window.__tipMouseOut = function (e, el) {
+    if (e) e.stopPropagation();
+    var rt = e && e.relatedTarget;
+    if (rt && el) {
+      if (el.contains(rt)) return; // 仍在白卡内移动，不关闭
+      if (el.parentElement && el.parentElement.contains(rt)) return;
+    }
+    if (info) closeInfo(); // 鼠标移出整张白卡 → 关闭
+  };
+
+  // 院校介绍分片首次加载时的等待反馈：就地更新当前信息卡为加载态（不关卡片、不建新窗，
+  // 避免「先关卡片 → 隔几秒才弹介绍」的闪断，也保证 loading 一定可见）。
+  // 顺序严格为：click → loading → openIntroPanel → closeInfo(true)。
   function showIntroLoading(u) {
+    var tip = document.querySelector('.tip');
+    if (tip) {
+      tip.classList.remove('can-intro'); // 加载中不再重复响应点击
+      tip.innerHTML = '<b class="nm">' + u.name + '</b><br><span class="m">正在加载院校介绍…</span>';
+      return;
+    }
+    // 无信息卡时才显示加载态卡片（如标签直接点击、卡片已被移出）
     closeInfo(true);
-    info = new TMap.InfoWindow({
-      map: map, position: new TMap.LatLng(u.lat, u.lng), offset: new TMap.Point(0, -14),
-      content: '<div class="tip"><b class="nm">' + u.name + '</b><br><span class="m">正在加载院校介绍…</span></div>'
-    });
+    var html = '<div class="tip"' +
+      ' onmousemove="window.__tipBlock(event)" onmouseover="window.__tipBlock(event)"' +
+      ' onmousedown="window.__tipBlock(event)" onmouseup="window.__tipBlock(event)"' +
+      ' onmouseout="window.__tipMouseOut(event,this)">' +
+      '<b class="nm">' + u.name + '</b><br><span class="m">正在加载院校介绍…</span></div>';
+    var pos = new TMap.LatLng(u.lat, u.lng);
+    if (!infoWin) {
+      infoWin = new TMap.InfoWindow({ map: map, position: pos, offset: new TMap.Point(0, -14), content: html });
+      try { infoWin.on('closeclick', function () { closeInfo(); }); } catch (e) {}
+    } else {
+      try { infoWin.setContent(html); } catch (e) {}
+      try { infoWin.setPosition(pos); } catch (e) {}
+    }
+    try { infoWin.open(); } catch (e) {}
+    info = infoWin;
   }
 
   // 分校区点：仅当开关开启且主校在当前筛选列表中时显示
@@ -3712,8 +3813,8 @@ function initApp() {
         var u = g.properties;
         if (!I) { showInfo(u); return; }
         I.getIntroByName(u.name, function (intro) {
-          // 先关「正在加载院校介绍…」提示窗，再开面板；否则提示窗会一直残留在地图上
-          if (intro) { closeInfo(true); I.openIntroPanel(u, intro); } else showInfo(u);
+          // 先开面板（上层覆盖），再关提示窗：面板盖住地图后卡片在面板之下关闭，视觉无闪断
+          if (intro) { I.openIntroPanel(u, intro); closeInfo(true); } else showInfo(u);
         }, function () { showIntroLoading(u); });
       });
     } catch (e) { labelLayer = null; } // 标签失败不影响地图与搜索功能
