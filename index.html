@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.30</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.32</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -343,7 +343,13 @@
   #introTags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
   .itag{display:inline-block;font-size:11px;line-height:20px;padding:0 9px;border-radius:99px;color:#fff;font-weight:600;white-space:nowrap}
   #introMeta{font-size:12.5px;color:#4b5563;margin-top:10px;line-height:1.7}
-  #introBody{padding:16px 22px 20px;overflow-y:auto;flex:1}
+  /* 介绍正文滚动条默认隐藏，点击正文获得焦点后显示 */
+  #introBody{padding:16px 22px 20px;overflow-y:auto;flex:1;outline:none;scrollbar-width:none}
+  #introBody::-webkit-scrollbar{width:0;height:0}
+  #introBody:focus{scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent}
+  #introBody:focus::-webkit-scrollbar{width:8px;height:8px}
+  #introBody:focus::-webkit-scrollbar-track{background:transparent}
+  #introBody:focus::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:99px}
   .i-sec{margin-bottom:14px}
   .i-sec .i-t{font-size:13px;font-weight:700;color:#2563eb;margin-bottom:5px;
     display:flex;align-items:center;gap:6px}
@@ -5366,7 +5372,7 @@ function initApp() {
       <div id="introMeta"></div>
       <button class="i-x" id="iX" title="关闭">×</button>
     </div>
-    <div id="introBody"></div>
+    <div id="introBody" tabindex="0"></div>
     <div id="introFoot">
       <a class="i-more" id="iMore" href="javascript:;" target="_blank" rel="noopener">⭐ 查看院校完整介绍</a>
     </div>
@@ -5473,7 +5479,10 @@ function initApp() {
       if (!v) return;
       body += '<div class="i-sec"><div class="i-t">' + s[1] + '</div><div class="i-p">' + escHtml(v) + '</div></div>';
     });
-    document.getElementById('introBody').innerHTML = body;
+    var ib = document.getElementById('introBody');
+    ib.innerHTML = body;
+    ib.scrollTop = 0;
+    ib.blur(); // 每次打开默认隐藏滚动条，点击正文获得焦点后才显示
     var more = document.getElementById('iMore');
     var href = findZhibeiAnchor(name);
     if (href) { more.style.display = ''; more.setAttribute('href', href); }
@@ -5482,6 +5491,7 @@ function initApp() {
   }
   function closeIntroPanel() {
     document.getElementById('introOverlay').classList.remove('open');
+    document.getElementById('introBody').blur();
   }
   function setMapCursor(c) {
     var el = document.getElementById('map');
