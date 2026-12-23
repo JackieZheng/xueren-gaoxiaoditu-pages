@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.33</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.35</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -3613,7 +3613,7 @@ function initApp() {
     var cs = {};
     allCampuses.forEach(function (c) { cs[c.school] = 1; });
     var lb = document.getElementById('campusLabel');
-    if (lb) lb.textContent = '显示分校区（' + Object.keys(cs).length + ' 所双一流 · ' + allCampuses.length + ' 个校区）';
+    if (lb) lb.textContent = '显示分校区（' + Object.keys(cs).length + ' 所高校 · ' + allCampuses.length + ' 个校区）';
   })();
   // 分校区悬停名称标签：鼠标悬停校区标记时在点上方显示「校名 · 校区名」。
   // 用独立 MultiLabel 实例（而非给每个校区点挂标签），避免标签与校区标记互相遮挡/闪烁：
