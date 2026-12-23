@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.32</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.33</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -121,7 +121,7 @@
      内容原位置不变：负外边距 25/10/12 + 补回内边距 27/12/14，内容盒仍落在原处。 */
   .tip{font-size:13px;line-height:1.7;margin:-25px -10px -12px;padding:27px 12px 14px;
     max-width:min(320px,calc(100vw - 64px));white-space:normal;
-    overflow-wrap:anywhere;word-break:break-word}
+    overflow-wrap:anywhere;word-break:break-word;cursor:default}
   .tip b{font-size:14px}
   .tip b.nm{display:block;margin-bottom:2px}
   .tip .m{color:#6b7280}
@@ -3533,7 +3533,7 @@ function initApp() {
       ' onclick="window.__tipClick(event)" onmouseout="window.__tipMouseOut(event,this)">' +
       '<b class="nm">' + u.name + '</b>' + badge + natureBadge(u) + '<br>' +
       '<span class="m">' + u.level + ' · ' + u.city + '<br>' +
-      '主管部门：' + u.dept + '<br>标识码：' + u.code + '</span></div>';
+      '主管部门：' + u.dept + (u.code ? '<br>标识码：' + u.code : '') + '</span></div>';
     var pos = new TMap.LatLng(u.lat, u.lng);
     // 复用同一 InfoWindow：密集区鼠标连续划过多个标注点时，不再 close+new 反复销毁重建，
     // 避免重建瞬间吞掉紧随其后的对象 click（「看得到点不到」）。
