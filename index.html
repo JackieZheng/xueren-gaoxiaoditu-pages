@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.36</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.37</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -4199,7 +4199,9 @@ function initApp() {
     }
     var ul = document.getElementById('distList');
     var matched = null;
-    if (kw && kw.length >= 2) {
+    // 省份关键词（含「吉林」这类与城市同名的省名）不触发城市列表高亮，
+    // 否则输入「吉林」会误选「吉林市」并使标题显示为「吉林市高校分布图」
+    if (kw && kw.length >= 2 && !pm) {
       Array.prototype.forEach.call(ul.querySelectorAll('li[data-city]'), function (li) {
         var c = li.getAttribute('data-city');
         if (!matched && c.indexOf(kw) >= 0) matched = li;
@@ -4393,10 +4395,20 @@ function initApp() {
   // 不能让省份名走校名子序列匹配——「河南」匹配不到「郑州大学」，必须按 provOf 精确过滤。
   var PROV_NAME_SET = {};
   Object.keys(PROV_CODE).forEach(function (k) { PROV_NAME_SET[PROV_CODE[k]] = 1; });
+  // 同名省/市特例（吉林省 vs 吉林市）：输入「吉林」「吉林省」默认匹配吉林省；
+  // 输入「吉林市」时不能被「去市后缀」判成省名，须让给 REGION_RE 城市检索分支。
+  // 直辖市（北京/上海/天津/重庆）市级即省级，仍按省级处理。
+  var MUNICIPALITY_SET = { '北京': 1, '天津': 1, '上海': 1, '重庆': 1 };
+  var CITY_NAME_SET = {};
+  D.forEach(function (u) { if (u.city) CITY_NAME_SET[u.city] = 1; });
   function provMatchKw(kw) {
     if (!kw) return '';
     var s = String(kw).trim();
     if (PROV_NAME_SET[s]) return s;
+    if (/市$/.test(s)) {
+      var base = s.slice(0, -1);
+      if (CITY_NAME_SET[s] && PROV_NAME_SET[base] && !MUNICIPALITY_SET[base]) return '';
+    }
     var stripped = s.replace(/(特别行政区|维吾尔自治区|壮族自治区|回族自治区|自治区|省|市)$/, '');
     return PROV_NAME_SET[stripped] ? stripped : '';
   }
