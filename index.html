@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.35</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.36</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -3042,6 +3042,8 @@ function initApp() {
     syncUrlTimer = setTimeout(function () { if (!restoring) syncUrlNow(); }, 120);
   }
 
+  // 顶部统计口径 = 全量（含军队院校 22 所补录），2974 所；坐标已全部补齐，故覆盖率 100%。
+  // 注：曾误做「教育部口径 2952 + 小字说明」拆分，用户明确不需要，已回退为单一全量口径。
   document.getElementById('cTotal').textContent = meta.count;
   document.getElementById('cMarked').textContent = meta.matched;
   document.getElementById('cCov').textContent = meta.coverage + '%';
@@ -3511,13 +3513,18 @@ function initApp() {
     if (info) { try { info.close(); } catch (e) {} info = null; }
     if (!keepPin && pinnedUni) { pinnedUni = null; syncUrl(); }
   }
+  // 信息卡标签显示名：全国重点大学 -> 国重点（简写），其余原样
+  var INFO_TAG_LABEL = { '全国重点大学': '国重点' };
+  function infoChip(t) {
+    return tierChip(INFO_TAG_LABEL[t] || t, t);
+  }
   function showInfo(u) {
     var badge = '';
-    var t = u.tiers || [];
-    if (t.indexOf('C9') >= 0) badge += tierChip('C9', 'C9');
-    if (t.indexOf('985') >= 0) badge += tierChip('985', '985');
-    if (t.indexOf('211') >= 0) badge += tierChip('211', '211');
-    if (t.indexOf('双一流') >= 0) badge += tierChip('双一流', '双一流');
+    // 信息卡标签 = u.tags（主数据已注入 tiers + 国重点/省重点，见 build_data.py）；
+    // 老数据无 tags 时回退 u.tiers（C9/985/211/双一流），渲染顺序与主数据 tiers 一致。
+    (u.tags || u.tiers || []).forEach(function (tag) {
+      badge += infoChip(tag);
+    });
     badge += catBadgeShort(u);
     /* 名称与标签分两行：校名独占一行，层次/性质徽章另起一行 */
     /* 信息卡 content 必须是 HTML 字符串：TMap.InfoWindow 自己解析字符串生成节点，
@@ -5418,8 +5425,14 @@ function initApp() {
       var code = (INTRO_INDEX || {})[name];
       if (!code) return cb && cb(null);
       if (INTRO_CACHE[code]) return cb && cb(INTRO_CACHE[code][name] || null);
-      // 该省分片已在加载：排队等待，避免重复创建 script
-      if (INTRO_PENDING[code]) { INTRO_PENDING[code].push(cb); return; }
+      // 该省分片已在加载：排队等待（避免重复创建 script），同时必须通知 UI 显示加载中——
+      // 否则分片下载期间第二次及后续点击同一省时 loading 丢失（历史教训：只弹面板不提示）。
+      // 顺序约定统一为：click → loading → openIntroPanel → closeInfo(true)。
+      if (INTRO_PENDING[code]) {
+        if (onLoading) onLoading();
+        INTRO_PENDING[code].push(cb);
+        return;
+      }
       if (onLoading) onLoading(); // 首次拉取该省分片，通知 UI 显示加载中
       INTRO_PENDING[code] = [cb];
       var s = document.createElement('script');
