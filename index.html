@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.37</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.38</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -189,11 +189,18 @@
   .dist-prov-row select:focus{border-color:#0891b2;box-shadow:0 0 0 2px rgba(8,145,178,.15)}
   .dist-prov-stat{font-size:10px;color:#9ca3af;margin:-2px 0 4px}
   /* 行政区标题：纯文本一句话，字号一致、单行不换行，字号按屏幕可用宽度自适应 */
-  .district-title{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:900;
+  .district-title{position:absolute;top:36px;left:50%;transform:translateX(-50%);z-index:900;
     display:block;white-space:nowrap;overflow:hidden;text-align:center;
     padding:8px 20px;border-radius:99px;background:rgba(255,255,255,.93);
     border:1px solid rgba(37,99,235,.22);box-shadow:0 6px 20px rgba(15,23,42,.13);
     color:#1d4ed8;font-weight:700;font-size:24px;letter-spacing:.5px;pointer-events:none}
+  /* 顶部 GitHub 徽标条：参考《指北》样式，置于标题上方居中，单行不换行；
+     宽度不足时由 JS 按两侧按钮/面板之间的可用宽度等比缩小，不压住两侧按钮。 */
+  .gh-badges{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1100;
+    display:flex;flex-direction:row;flex-wrap:nowrap;justify-content:center;align-items:center;
+    column-gap:5px;white-space:nowrap;transform-origin:center center}
+  .gh-badges a{display:inline-flex;flex:0 0 auto;line-height:0;text-decoration:none}
+  .gh-badges img{display:inline-block;height:20px;width:auto;border:0}
   .dist-empty{font-size:12px;color:#9ca3af;padding:14px 4px;text-align:center}
   .dist-body{max-height:300px;overflow-y:auto;margin-top:2px}
   #distList{list-style:none;margin:0;padding:0}
@@ -490,6 +497,7 @@ var _hmt = _hmt || [];
 </button>
 <div class="share-toast" id="shareToast">已复制分享链接</div>
 <div class="district-title" id="districtTitle">全国高校分布图</div>
+<div class="gh-badges" id="ghBadges" aria-label="GitHub 项目徽标"></div>
 <div class="share-modal" id="shareModal" hidden>
   <div class="share-mask" id="shareMask"></div>
   <div class="share-card" role="dialog" aria-modal="true" aria-label="分享">
@@ -3507,10 +3515,24 @@ function initApp() {
 
   var info = null;
   var infoWin = null; // 复用的 InfoWindow 实例：hover 切换院校时只更新内容/位置，不销毁重建
+  // 分享截图用的信息卡短时快照：点「分享」按钮时鼠标必经地图，会触发 .tip 的 mouseout 关掉卡片；
+  // 留存刚显示过的白卡 DOM 与视口坐标，便于分享图合成时原样还原（>20s 失效，且地图视野变化即清空）。
+  var lastInfoSnap = null;
+  function snapInfoCard() {
+    try {
+      var tipEl = document.querySelector('#map .tip');
+      var cardEl = tipEl && tipEl.parentElement;
+      if (!cardEl) return;
+      var r = cardEl.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+      lastInfoSnap = { node: cardEl.cloneNode(true), x: r.x, y: r.y, w: r.width, h: r.height, at: Date.now() };
+    } catch (e) {}
+  }
   // 统一隐藏信息窗：默认同时清除「定位院校」（弹窗消失即视为无定位，分享不再带 s / 定位文案）
   // keepPin=true 仅用于「关卡片但保留定位」（如打开介绍面板时），不清 pinnedUni
   function closeInfo(keepPin) {
-    if (info) { try { info.close(); } catch (e) {} info = null; }
+    // 关闭前留存白卡快照：点「分享」时鼠标移向按钮会触发 closeInfo，快照供分享图还原信息卡
+    if (info) { snapInfoCard(); try { info.close(); } catch (e) {} info = null; }
     if (!keepPin && pinnedUni) { pinnedUni = null; syncUrl(); }
   }
   // 信息卡标签显示名：全国重点大学 -> 国重点（简写），其余原样
@@ -3554,6 +3576,7 @@ function initApp() {
     }
     try { infoWin.open(); } catch (e) {}
     info = infoWin;
+    setTimeout(snapInfoCard, 0);
   }
 
   // 信息卡交互：事件直接绑在卡片根节点（content HTML 内联），不走 document 的 DOM 委托。
@@ -4939,7 +4962,7 @@ function initApp() {
       // 顶层元素用白名单：只克隆项目自身的 UI 浮层，排除外部脚本/浏览器扩展注入到 body 的
       // 无关浮层（如「选择公众号」面板）。地图标签/信息窗已在 mapSnap 位图里，不依赖 DOM 克隆。
       var keepTopIds = { srcFoot: 1, panel: 1, distPanel: 1, distOpen: 1, labelToggle: 1,
-        shareBtn: 1, panelOpen: 1, introOverlay: 1, districtTitle: 1 };
+        shareBtn: 1, panelOpen: 1, introOverlay: 1, districtTitle: 1, ghBadges: 1 };
       // shareModal 必须排除：面板打开时生成的分享图若把面板自身克隆进去，会出现「图里套面板」的递归套娃
       var skipIds = { map: 1, loading: 1, shareToast: 1, shareModal: 1 };
       function cloneLive(src) {
@@ -4980,6 +5003,30 @@ function initApp() {
         var cl = cloneLive(kids[k]);
         if (cl) root.appendChild(cl);
       }
+      // 信息窗（TMap.InfoWindow）挂在 #map 内，不在地图 WebGL 位图里，也不在顶层白名单中；
+      // 单独克隆 TMap 注入的白卡外观层（白底/圆角/阴影/padding 全为内联 style），
+      // 按 getBoundingClientRect 的视口坐标绝对定位，确保分享图原样保留院校信息卡。
+      // 若此刻卡片已因点击「分享」而 mouseout 关闭，则用 20s 内的短时快照还原
+      // （grabMapFrame 等底图稳定最长可耗 4s，2.5s 有效期会在合成前过期）。
+      try {
+        var tipEl = document.querySelector('#map .tip');
+        var cardEl = tipEl && tipEl.parentElement;
+        var cr = cardEl ? cardEl.getBoundingClientRect() : null;
+        if ((!cr || cr.width <= 0 || cr.height <= 0) && lastInfoSnap && Date.now() - lastInfoSnap.at < 20000) {
+          cardEl = lastInfoSnap.node;
+          cr = { x: lastInfoSnap.x, y: lastInfoSnap.y, width: lastInfoSnap.w, height: lastInfoSnap.h };
+        }
+        if (cardEl && cr && cr.width > 0 && cr.height > 0) {
+          var cardClone = cloneLive(cardEl);
+            if (cardClone) {
+              // 追加定位而非替换 style：白底/圆角/阴影/padding 全在 TMap 内联 style 里
+              var st = cardClone.getAttribute('style') || '';
+              cardClone.setAttribute('style', st + ';position:absolute;left:' + Math.round(cr.x) +
+                'px;top:' + Math.round(cr.y) + 'px;z-index:4;');
+              root.appendChild(cardClone);
+            }
+        }
+      } catch (e) {}
       var css = '';
       var sts = document.querySelectorAll('style');
       for (var s = 0; s < sts.length; s++) css += sts[s].textContent + '\n';
@@ -5202,7 +5249,16 @@ function initApp() {
       for (var i = 0; i < evs.length; i++) {
         try { document.addEventListener(evs[i], touch, true); } catch (e) {}
       }
-      try { if (map && map.on) map.on('idle', touch); } catch (e) {}
+      try {
+        if (map && map.on) {
+          map.on('idle', touch);
+          // 视野变化后旧信息卡坐标不再对应当前底图，清空分享快照
+          var clearSnap = function () { lastInfoSnap = null; };
+          map.on('drag', clearSnap);
+          map.on('zoom', clearSnap);
+          map.on('pan', clearSnap);
+        }
+      } catch (e) {}
       setTimeout(touch, 900);
     })();
 
@@ -5554,6 +5610,124 @@ function initApp() {
   } else {
     preloadIntroIndex();
   }
+})();
+</script>
+<script>
+/* 顶部 GitHub 徽标条：参考《指北》shields flat 风格，内嵌 SVG 不依赖 img.shields.io；
+ * 静态徽标先同步渲染，再异步拉公开 Pages 仓库 API 刷新 stars/forks/last commit/open issues。
+ */
+(function () {
+  var host = document.getElementById('ghBadges');
+  if (!host) return;
+  var REPO = 'JackieZheng/xueren-gaoxiaoditu-pages';
+  var BASE = 'https://github.com/' + REPO;
+  var API = 'https://api.github.com/repos/' + REPO;
+  var ICON = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+    '<svg fill="white" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">' +
+    '<path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>');
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function px(s) {
+    try {
+      if (!window.__ghCtx) window.__ghCtx = document.createElement('canvas').getContext('2d');
+      window.__ghCtx.font = '11px Verdana,Geneva,DejaVu Sans,sans-serif';
+      var w = window.__ghCtx.measureText(String(s)).width;
+      if (w > 0) return w;
+    } catch (e) {}
+    return String(s).length * 6;
+  }
+  function relTime(iso) {
+    if (!iso) return 'unknown';
+    var d = new Date(iso), diff = Math.floor((Date.now() - d.getTime()) / 86400000);
+    if (isNaN(diff) || diff <= 0) return 'today';
+    if (diff === 1) return 'yesterday';
+    if (diff < 30) return diff + ' days ago';
+    if (diff < 365) return Math.floor(diff / 30) + ' months ago';
+    return Math.floor(diff / 365) + ' years ago';
+  }
+  function badgeSvg(label, value, color, icon) {
+    var lp = px(label), vp = px(value);
+    var lw = Math.max(icon ? 54 : 40, Math.round((icon ? 19 + lp + 5 : lp + 12)));
+    var vw = Math.max(17, Math.round(vp + 12));
+    var lx = (icon ? (19 + lw) / 2 : lw / 2) * 10;
+    var vx = (lw + vw / 2) * 10;
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (lw + vw) +
+      '" height="20" role="img" aria-label="' + esc(label) + ': ' + esc(value) + '">' +
+      '<title>' + esc(label) + ': ' + esc(value) + '</title>' +
+      '<g shape-rendering="crispEdges"><rect width="' + lw + '" height="20" fill="#555"/>' +
+      '<rect x="' + lw + '" width="' + vw + '" height="20" fill="' + color + '"/></g>' +
+      '<g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" ' +
+      'text-rendering="geometricPrecision" font-size="110">' +
+      (icon ? '<image x="5" y="3" width="14" height="14" href="' + ICON + '"/>' : '') +
+      '<text x="' + Math.round(lx) + '" y="140" textLength="' + Math.round(lp * 10) +
+      '" transform="scale(.1)">' + esc(label) + '</text>' +
+      '<text x="' + Math.round(vx) + '" y="140" textLength="' + Math.round(vp * 10) +
+      '" transform="scale(.1)">' + esc(value) + '</text></g></svg>';
+    return { width: lw + vw, src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) };
+  }
+  var defs = [
+    { label: 'stars', val: '0', color: '#d8b800', href: BASE + '/stargazers', icon: true },
+    { label: 'forks', val: '0', color: '#d8b800', href: BASE + '/forks', icon: true },
+    { label: 'last commit', val: 'recently', color: '#67ac09', href: BASE + '/commits', icon: false },
+    { label: 'open issues', val: '0', color: '#dd4343', href: BASE + '/issues', icon: false },
+    { label: '开源地址', val: 'Github', color: '#007ec6', href: BASE, icon: true }
+  ];
+  function draw() {
+    host.innerHTML = '';
+    for (var i = 0; i < defs.length; i++) {
+      var d = defs[i], a = document.createElement('a'), im = document.createElement('img');
+      a.href = d.href; a.target = '_blank'; a.rel = 'noopener';
+      var b = badgeSvg(d.label, d.val, d.color, d.icon);
+      im.alt = d.label + ': ' + d.val;
+      im.width = b.width; im.height = 20; // 显式尺寸：SVG 解码前也能准确测量自然宽度
+      im.src = b.src;
+      a.appendChild(im); host.appendChild(a);
+    }
+    fitBadges();
+  }
+  // 单行徽标自适应：按顶部两侧可见按钮/面板之间的可用宽度等比缩小，绝不压住两侧按钮
+  function fitBadges() {
+    host.style.transform = 'translateX(-50%) scale(1)'; // 先复位再测自然宽度
+    var own = host.getBoundingClientRect();
+    var natural = own.width || 528;
+    var leftB = 0, rightB = window.innerWidth;
+    var ids = ['panel', 'panelOpen', 'distPanel', 'distOpen', 'labelToggle', 'shareBtn'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (!el) continue;
+      var cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      var r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || r.top > 40) continue; // 只看顶部一行占位
+      var mid = window.innerWidth / 2;
+      if (r.right <= mid) leftB = Math.max(leftB, r.right);
+      else if (r.left >= mid) rightB = Math.min(rightB, r.left);
+    }
+    var avail = Math.max(60, rightB - leftB - 24); // 两侧各留 12px 安全间距
+    var s = Math.min(1, avail / natural);
+    host.style.left = Math.round((leftB + rightB) / 2) + 'px';
+    host.style.transform = 'translateX(-50%) scale(' + s.toFixed(3) + ')';
+  }
+  draw();
+  setTimeout(fitBadges, 300); // 首屏面板布局稳定后复算一次
+  try { window.addEventListener('load', fitBadges); } catch (e) {}
+  try { window.addEventListener('resize', fitBadges); } catch (e) {}
+  try { document.addEventListener('click', function () { setTimeout(fitBadges, 320); }, true); } catch (e) {}
+  try {
+    fetch(API, { headers: { Accept: 'application/vnd.github+json' } })
+      .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (d) {
+        defs[0].val = String(d.stargazers_count);
+        defs[1].val = String(d.forks_count);
+        defs[2].val = relTime(d.pushed_at);
+        defs[3].val = String(d.open_issues_count);
+        draw();
+      }).catch(function () {});
+  } catch (e) {}
 })();
 </script>
 </body>
