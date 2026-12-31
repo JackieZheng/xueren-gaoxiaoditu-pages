@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.39</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.40</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -3517,7 +3517,8 @@ function initApp() {
   var info = null;
   var infoWin = null; // 复用的 InfoWindow 实例：hover 切换院校时只更新内容/位置，不销毁重建
   // 分享截图用的信息卡短时快照：点「分享」按钮时鼠标必经地图，会触发 .tip 的 mouseout 关掉卡片；
-  // 留存刚显示过的白卡 DOM 与视口坐标，便于分享图合成时原样还原（>20s 失效，且地图视野变化即清空）。
+  // 留存刚关闭的白卡 DOM 与视口坐标，便于分享图合成时原样还原（仅 5s 内有效，过期即不再还原，且视野变化即清空）。
+  var INFO_SNAP_TTL = 5000;
   var lastInfoSnap = null;
   function snapInfoCard() {
     try {
@@ -3532,7 +3533,7 @@ function initApp() {
   // 统一隐藏信息窗：默认同时清除「定位院校」（弹窗消失即视为无定位，分享不再带 s / 定位文案）
   // keepPin=true 仅用于「关卡片但保留定位」（如打开介绍面板时），不清 pinnedUni
   function closeInfo(keepPin) {
-    // 关闭前留存白卡快照：点「分享」时鼠标移向按钮会触发 closeInfo，快照供分享图还原信息卡
+    // 关闭前留存白卡快照：点「分享」时鼠标移向按钮会触发 closeInfo，5s 内分享可还原信息卡
     if (info) { snapInfoCard(); try { info.close(); } catch (e) {} info = null; }
     if (!keepPin && pinnedUni) { pinnedUni = null; syncUrl(); }
   }
@@ -4959,7 +4960,7 @@ function initApp() {
     }
 
     // 克隆当前界面浮层（排除地图画布 / 脚本 / 加载遮罩 / 分享提示条），并同步表单控件当前值
-    function buildOverlaySvg(vw, vh) {
+    function buildOverlaySvg(vw, vh, snapOk) {
       // 顶层元素用白名单：只克隆项目自身的 UI 浮层，排除外部脚本/浏览器扩展注入到 body 的
       // 无关浮层（如「选择公众号」面板）。地图标签/信息窗已在 mapSnap 位图里，不依赖 DOM 克隆。
       var keepTopIds = { srcFoot: 1, panel: 1, distPanel: 1, distOpen: 1, labelToggle: 1,
@@ -5007,13 +5008,13 @@ function initApp() {
       // 信息窗（TMap.InfoWindow）挂在 #map 内，不在地图 WebGL 位图里，也不在顶层白名单中；
       // 单独克隆 TMap 注入的白卡外观层（白底/圆角/阴影/padding 全为内联 style），
       // 按 getBoundingClientRect 的视口坐标绝对定位，确保分享图原样保留院校信息卡。
-      // 若此刻卡片已因点击「分享」而 mouseout 关闭，则用 20s 内的短时快照还原
-      // （grabMapFrame 等底图稳定最长可耗 4s，2.5s 有效期会在合成前过期）。
+      // 只克隆此刻真实打开的信息卡；若卡片刚在 5s 内被关闭（点分享时鼠标必经地图会触发 mouseout），
+      // 则用短时快照还原（超过 5s 不还原、不刻意自动打开）。
       try {
         var tipEl = document.querySelector('#map .tip');
         var cardEl = tipEl && tipEl.parentElement;
         var cr = cardEl ? cardEl.getBoundingClientRect() : null;
-        if ((!cr || cr.width <= 0 || cr.height <= 0) && lastInfoSnap && Date.now() - lastInfoSnap.at < 20000) {
+        if ((!cr || cr.width <= 0 || cr.height <= 0) && snapOk && lastInfoSnap) {
           cardEl = lastInfoSnap.node;
           cr = { x: lastInfoSnap.x, y: lastInfoSnap.y, width: lastInfoSnap.w, height: lastInfoSnap.h };
         }
@@ -5040,7 +5041,7 @@ function initApp() {
     }
 
     // 合成整窗截图：地图位图打底 + DOM 浮层经 SVG foreignObject 光栅化叠加；浮层失败时退化为仅地图截图
-    function composeWindowShot(mapSnap, vw, vh, scale) {
+    function composeWindowShot(mapSnap, vw, vh, scale, snapOk) {
       return new Promise(function (resolve) {
         var W = Math.max(1, Math.round(vw * scale)), H = Math.max(1, Math.round(vh * scale));
         var shot = document.createElement('canvas'); shot.width = W; shot.height = H;
@@ -5049,7 +5050,7 @@ function initApp() {
         else { sctx.fillStyle = '#eef1f5'; sctx.fillRect(0, 0, W, H); }
         var svg = null;
         try {
-          var fo = buildOverlaySvg(vw, vh);
+          var fo = buildOverlaySvg(vw, vh, snapOk);
           svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + vw + '" height="' + vh + '" viewBox="0 0 ' + vw + ' ' + vh + '">' + fo + '</svg>';
         } catch (e) { svg = null; }
         if (!svg) { resolve(shot); return; }
@@ -5212,9 +5213,12 @@ function initApp() {
         var title = document.title.replace(/ Ver:.*$/, '');
         var intro = '您的朋友分享了地图：' + buildCondLine(snapState());
         var text = title + '\n' + intro + '\n打开链接即可查看分享的地图：\n' + url;
+        // 快照有效性按「开始截图这一刻」判定（卡片关闭 ≤5s 才算有效）；
+        // 底图抓取最多耗时 4s，若按合成时点判定，5s 窗口会被底图耗时吃掉。
+        var snapOk = !!(lastInfoSnap && Date.now() - lastInfoSnap.at < INFO_SNAP_TTL);
         return grabMapFrame(4000).then(function (mapSnap) {
           var scale = Math.min(window.devicePixelRatio || 1, 2, 1600 / vw);
-          return composeWindowShot(mapSnap, vw, vh, scale);
+          return composeWindowShot(mapSnap, vw, vh, scale, snapOk);
         }).then(function (shot) {
           var full = composeShareImage(shot, { title: title, intro: intro, url: url, vw: vw });
           return canvasToBlob(full).then(function (blob) {
