@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.44</title>
+<title>中国高校地图 · 雪人老师 · 高报专用地图 Ver:1.0.45</title>
 <meta name="description" content="基于教育部官方全国普通高等学校名单，在地图上定位每一所高校，支持985/211/双一流分布查看、校名与城市搜索，助力高考志愿填报。数据源：中华人民共和国教育部政府门户，坐标系GCJ-02。雪人老师·歆敩咨询出品。">
 <meta name="keywords" content="中国高校地图,全国普通高等学校名单,高校分布图,985,211,双一流,双一流高校,高考志愿,院校定位,教育部高校名单,本科院校,专科院校,雪人老师,雪人说说,歆敩咨询,郑歆老师">
 <meta property="og:title" content="中国高校地图 · 雪人老师 · 高报专用地图">
@@ -439,6 +439,9 @@ var _hmt = _hmt || [];
         <option value="985">985 工程</option>
         <option value="211">211 工程</option>
         <option value="双一流">双一流</option>
+        <option value="省重点">省重点</option>
+        <option value="职业本科">职业本科</option>
+        <option value="双高">双高</option>
         <option value="公办">公办</option>
         <option value="民办">民办</option>
       </select>
@@ -4048,7 +4051,7 @@ function initApp() {
       if (tier !== 'all') {
         if (tier === '公办' || tier === '民办') {
           if (u.nature !== tier) return false;
-        } else if ((u.tiers || []).indexOf(tier) < 0) return false;
+        } else if ((u.tiers || []).indexOf(tier) < 0 && (u.tags || []).indexOf(tier) < 0) return false;
       }
       // 院校类别（军校/警校）：多选时取并集，未选任何类别则不过滤
       if (cats.length && cats.indexOf(u.cat || '') < 0) return false;
@@ -4104,11 +4107,12 @@ function initApp() {
     var wrap = document.getElementById('resultWrap');
     var ul = document.getElementById('resultList');
     var head = document.getElementById('resultHead');
-    // 无关键词时，仅当选择了「高校层次」类筛选（C9/985/211/双一流）才展示结果列表；
-    // 全部院校/公办/民办 数量过大，仍以地图展示为主（用户要求：选 C9/985/211/双一流 时无论有无关键词都显示列表）
+    // 无关键词时，仅当选择了「高校层次」类筛选（C9/985/211/双一流/省重点/职业本科/双高）才展示结果列表；
+    // 全部院校/公办/民办 数量过大，仍以地图展示为主（用户要求：选层次类筛选时无论有无关键词都显示列表）
     var tierSel = document.getElementById('tier').value;
     var hasCat = getCatSel().length > 0;
-    if (!kw && !hasCat && tierSel !== 'C9' && tierSel !== '985' && tierSel !== '211' && tierSel !== '双一流') {
+    var LIST_TIERS = { 'C9': 1, '985': 1, '211': 1, '双一流': 1, '省重点': 1, '职业本科': 1, '双高': 1 };
+    if (!kw && !hasCat && !LIST_TIERS[tierSel]) {
       wrap.classList.remove('show'); ul.innerHTML = ''; return;
     }
     // 分校区：勾选后，把匹配高校的校区条目并入列表
@@ -4268,15 +4272,16 @@ function initApp() {
     lvClear.style.display = lvSel.value !== 'all' ? 'block' : 'none';
     tierClear.style.display = tierSel.value !== 'all' ? 'block' : 'none';
   }
-  // C9/985/211/双一流 均为本科院校：选中时禁用「办学层次」并把其值归为全部，避免「本科/专科」与院校层次矛盾
-  var TIER_UG_ONLY = { 'C9': 1, '985': 1, '211': 1, '双一流': 1 };
+  // C9/985/211/双一流/省重点/职业本科 均为本科院校：选中时禁用「办学层次」并把其值归为全部，
+  // 避免「本科/专科」与院校层次矛盾（双高同时含专科 167 所、本科 82 所，不锁定办学层次）
+  var TIER_UG_ONLY = { 'C9': 1, '985': 1, '211': 1, '双一流': 1, '省重点': 1, '职业本科': 1 };
   function syncLvDisable() {
     var lock = !!TIER_UG_ONLY[tierSel.value];
     var wrap = lvSel.parentNode;
     if (lock) {
       if (lvSel.value !== 'all') { lvSel.value = 'all'; syncDdHighlight(lvSel); }
       lvSel.disabled = true;
-      lvSel.title = 'C9/985/211/双一流 均为本科院校，无需再选办学层次';
+      lvSel.title = '该层次均为本科院校，无需再选办学层次';
       if (wrap) { wrap.classList.add('disabled'); wrap.classList.remove('open'); }
     } else {
       lvSel.disabled = false;
